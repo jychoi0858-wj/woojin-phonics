@@ -788,6 +788,47 @@ function fileToResizedBase64(file, maxDim = 1400, quality = 0.82) {
   });
 }
 
+// 단어 그림용 소형 썸네일 Data URL 생성 (최대 280px, Firestore 용량 절약)
+function fileToThumbDataUrl(file, maxDim = 280, quality = 0.8) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        let dataUrl = canvas.toDataURL('image/webp', quality);
+        if (!dataUrl || !dataUrl.startsWith('data:image/webp')) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          dataUrl = canvas.toDataURL('image/jpeg', quality);
+        }
+        URL.revokeObjectURL(url);
+        resolve(dataUrl);
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
 // Gemini 응답 JSON 문자열 내 이스케이프되지 않은 제어문자 정제
 function sanitizeJsonSlice(slice) {
   let sanitized = '';
@@ -4061,7 +4102,8 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
   const [fillingKo, setFillingKo] = useState(false); // 뜻 자동 채우기 진행 중
   const [koPicker, setKoPicker] = useState(null);    // { word, draft, candidates, loading }
   const [chunkPicker, setChunkPicker] = useState(null); // { word, en, ko } 지문 속 표현 편집 팝업
-  const [imgPicker, setImgPicker] = useState(null);  // { word, sel, candidates, loading }
+  const [imgPicker, setImgPicker] = useState(null);  // { word, query, sel, candidates, loading }
+  const imgUploadRef = useRef(null);
   const inputRef = useRef(null);
   const dateRef = useRef(null);
 
@@ -4075,13 +4117,54 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       .catch(() => setKoPicker(p => (p && p.word === word ? { ...p, loading: false } : p)));
   };
 
+  // 그림 후보 검색 (검색어 변경 가능)
+  const searchImageCandidates = (queryText, targetWord) => {
+    const q = (queryText || '').trim();
+    if (!q) return;
+    setImgPicker(p => (p && p.word === targetWord ? { ...p, loading: true } : p));
+    arasaacCandidates(q)
+      .then(list => setImgPicker(p => (p && p.word === targetWord ? { ...p, candidates: list, loading: false } : p)))
+      .catch(() => setImgPicker(p => (p && p.word === targetWord ? { ...p, candidates: [], loading: false } : p)));
+  };
+
   // 이미지 고르기 팝업 열기 (자동 선택이 틀렸을 때 직접 고름)
   const openImagePicker = (word, current) => {
-    setImgPicker({ word, sel: current || '', candidates: [], loading: true });
+    setImgPicker({ word, query: word, sel: current || '', candidates: [], loading: true });
     arasaacCandidates(word)
       .then(list => setImgPicker(p => (p && p.word === word ? { ...p, candidates: list, loading: false } : p)))
       .catch(() => setImgPicker(p => (p && p.word === word ? { ...p, loading: false } : p)));
   };
+
+  // 직접 업로드 / 클립보드 붙여넣기 이미지 처리
+  const handleCustomImageFile = async (file) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) return;
+    try {
+      const dataUrl = await fileToThumbDataUrl(file, 280, 0.8);
+      if (dataUrl) setImgPicker(p => (p ? { ...p, sel: dataUrl } : p));
+    } catch (e) {
+      alert('이미지를 불러오지 못했어요. 다른 이미지를 시도해 주세요.');
+    }
+  };
+
+  // 그림 고르기 팝업이 열려 있을 때 Ctrl+V 이미지 붙여넣기 지원
+  useEffect(() => {
+    if (!imgPicker) return;
+    const onPaste = (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) {
+            e.preventDefault();
+            handleCustomImageFile(blob);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('paste', onPaste);
+    return () => window.removeEventListener('paste', onPaste);
+  }, [!!imgPicker]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ─── OCR 관련 ───
   const fileInputRef = useRef(null);
@@ -4668,10 +4751,58 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
           <div className="ko-picker" onClick={(e) => e.stopPropagation()}>
             <div className="ko-picker-title">🖼️ <b>{imgPicker.word}</b> 의 그림 고르기</div>
 
+            {/* 영어 검색어 변경 (예: like → heart, sister → girl) */}
+            <div className="img-picker-search">
+              <input
+                className="ko-picker-input img-picker-search-input"
+                value={imgPicker.query}
+                onChange={(e) => setImgPicker(p => ({ ...p, query: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === 'Enter') searchImageCandidates(imgPicker.query, imgPicker.word); }}
+                placeholder="영어 검색어 변경 (예: heart, happy)"
+              />
+              <button
+                className="img-picker-search-btn"
+                onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word)}
+                disabled={imgPicker.loading || !imgPicker.query.trim()}
+              >
+                🔍 검색
+              </button>
+            </div>
+
+            {/* 직접 파일 선택 또는 Ctrl+V 붙여넣기 */}
+            <div className="img-picker-upload-row">
+              <button
+                className="img-picker-upload-btn"
+                onClick={() => imgUploadRef.current && imgUploadRef.current.click()}
+              >
+                📁 파일 선택
+              </button>
+              <span className="img-picker-paste-hint">또는 <b>Ctrl+V</b>로 이미지 붙여넣기</span>
+              <input
+                ref={imgUploadRef}
+                type="file"
+                accept="image/*"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const f = e.target.files && e.target.files[0];
+                  e.target.value = '';
+                  if (f) handleCustomImageFile(f);
+                }}
+              />
+            </div>
+
+            {/* 직접 넣은 이미지(붙여넣기/파일) 미리보기 */}
+            {imgPicker.sel && !imgPicker.candidates.includes(imgPicker.sel) && (
+              <div className="img-picker-custom-preview">
+                <img src={imgPicker.sel} alt="선택한 그림" />
+                <span>선택된 직접 이미지 (저장을 누르면 적용돼요)</span>
+              </div>
+            )}
+
             {imgPicker.loading ? (
               <div className="ko-picker-note">그림을 찾는 중...</div>
             ) : imgPicker.candidates.length === 0 ? (
-              <div className="ko-picker-note">이 단어의 그림이 없어요.</div>
+              <div className="ko-picker-note">검색 결과가 없어요. 다른 영어 단어로 검색하거나 이미지를 붙여넣어 보세요.</div>
             ) : (
               <div className="img-picker-grid">
                 {imgPicker.candidates.map((url, i) => (
