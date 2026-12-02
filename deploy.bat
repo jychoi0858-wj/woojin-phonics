@@ -4,7 +4,7 @@ echo  [DEPLOY START]  %date% %time%
 echo ================================================
 
 rem -- Build release tag once, up front: release-YYYYMMDD-HHMM (locale-independent) --
-for /f "tokens=2 delims==." %%a in ('wmic os get LocalDateTime /value') do set LDT=%%a
+for /f %%i in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMddHHmm"') do set LDT=%%i
 set STAMP=%LDT:~0,8%-%LDT:~8,4%
 set HUMAN=%LDT:~0,4%-%LDT:~4,2%-%LDT:~6,2% %LDT:~8,2%:%LDT:~10,2%
 set TAG=release-%STAMP%
