@@ -467,17 +467,17 @@ function parseRetryDelay(msg) {
   return m ? Math.round(parseFloat(m[1]) * 1000) : 0;
 }
 
-async function geminiCall(prompt, maxTokens) {
+async function geminiCall(prompt, maxTokens, jsonMode = false) {
   let models = geminiModel ? [geminiModel] : GEMINI_MODELS;
   let discovered = false;
   for (let i = 0; i < models.length; i++) {
     const m = models[i];
-    let out = await geminiCallOne(m, prompt, maxTokens, !geminiNoThinking);
+    let out = await geminiCallOne(m, prompt, maxTokens, !geminiNoThinking, jsonMode);
     // thinkingConfig를 거부하는 경우(400) → 옵션 빼고 재시도
     if (!out && /HTTP 400/.test(lastGeminiError) && !geminiNoThinking) {
       geminiNoThinking = true;
       try { localStorage.setItem('woojin-gemini-nothink', '1'); } catch (e) { /* */ }
-      out = await geminiCallOne(m, prompt, maxTokens, false);
+      out = await geminiCallOne(m, prompt, maxTokens, false, jsonMode);
     }
     if (out) {
       geminiModel = m;
@@ -489,7 +489,7 @@ async function geminiCall(prompt, maxTokens) {
       const w = parseRetryDelay(lastGeminiError);
       if (w > 0 && w <= 65000) {
         await new Promise(r => setTimeout(r, w + 500));
-        const retry = await geminiCallOne(m, prompt, maxTokens, !geminiNoThinking);
+        const retry = await geminiCallOne(m, prompt, maxTokens, !geminiNoThinking, jsonMode);
         if (retry) { geminiModel = m; return retry; }
       }
       break;
@@ -513,7 +513,7 @@ async function geminiCall(prompt, maxTokens) {
   return '';
 }
 
-async function geminiCallOne(model, prompt, maxTokens, useThinkingConfig) {
+async function geminiCallOne(model, prompt, maxTokens, useThinkingConfig, jsonMode = false) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
   try {
@@ -523,13 +523,14 @@ async function geminiCallOne(model, prompt, maxTokens, useThinkingConfig) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
+          contents: [{ parts: Array.isArray(prompt) ? prompt : [{ text: prompt }] }],
           generationConfig: {
             temperature: 0.2,
             maxOutputTokens: maxTokens,
             // 2.5 계열은 '생각' 토큰이 출력 한도를 잡아먹어 번역문이 잘림 → 생각 끄기
             // (옵션을 거부하는 모델이면 호출부에서 빼고 재시도)
             ...(useThinkingConfig ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            ...(jsonMode ? { responseMimeType: 'application/json' } : {}),
           },
         }),
         signal: controller.signal,
@@ -653,6 +654,228 @@ ${numbered}`;
     error: Object.keys(map).length < items.length ? `응답 누락 ${items.length - Object.keys(map).length}건` : '',
   });
   return map;
+}
+
+// 지문 독해 퀴즈 일괄 생성 (초등 1학년 EFL / April Seed 1 수준 — 1회 호출로 객관식 + T/F 생성)
+async function geminiGenerateReadingQuiz(sentences) {
+  const clean = (sentences || []).map(s => (typeof s === 'string' ? s : (s && s.text) || '').replace(/[\r\n\t]+/g, ' ').trim()).filter(Boolean);
+  if (!geminiKey || clean.length < 2) return [];
+  const passage = clean.map((s, i) => `${i + 1}. ${s}`).join('\n');
+  const mcCount = clean.length >= 4 ? 2 : 1;
+  const tfCount = clean.length >= 4 ? 2 : 1;
+  const prompt = `You are creating a very simple English reading comprehension quiz for a 7-8 year old Korean 1st grader (CEFR Pre-A1, April Seed 1 level).
+Read the short passage below and output ONLY a valid JSON array (no markdown fences, no commentary) with exactly ${mcCount + tfCount} items:
+- First ${mcCount} items: multiple-choice ("type": "mc") with 3 short English choices ("choices": [A, B, C]) and "answer" (0, 1, or 2).
+  * Distractors must be clearly wrong using other characters/objects from the passage or very easy contrasting everyday words (e.g., store / farm / restaurant).
+- Next ${tfCount} items: True/False ("type": "tf") with a short English statement in "question" and boolean "answer" (true or false).
+  * For a false statement, change just ONE clear detail (person, object, or place) from a passage sentence.
+- Every item MUST include "hint": the exact supporting sentence copied verbatim from the passage.
+- Use simple present/everyday vocabulary matching the passage.
+
+Example format:
+[
+  {"type":"mc","question":"Where is Tom's family?","choices":["They are in the store.","They are on the farm.","They are at the restaurant."],"answer":0,"hint":"Tom's family is in the store."},
+  {"type":"tf","question":"Tom's dad wants to get bananas.","answer":false,"hint":"Tom gets grapes."}
+]
+
+Passage:
+${passage}`;
+
+  const out = await geminiCall(prompt, 4096, true);
+  if (!out) {
+    addTranslateLog({ kind: '독해퀴즈', count: clean.length, ok: 0, model: geminiModel || GEMINI_MODELS[0], error: lastGeminiError });
+    return [];
+  }
+  try {
+    const jsonText = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const start = jsonText.indexOf('[');
+    const end = jsonText.lastIndexOf(']');
+    if (start < 0 || end <= start) throw new Error('JSON 배열 없음');
+    // 문자열 리터럴 내부의 이스케이프되지 않은 제어문자(줄바꿈·탭 등) 정제
+    const slice = jsonText.slice(start, end + 1);
+    let sanitized = '';
+    let inStr = false;
+    let esc = false;
+    for (let i = 0; i < slice.length; i++) {
+      const ch = slice[i];
+      const code = slice.charCodeAt(i);
+      if (inStr) {
+        if (esc) {
+          sanitized += ch;
+          esc = false;
+        } else if (ch === '\\') {
+          sanitized += ch;
+          esc = true;
+        } else if (ch === '"') {
+          sanitized += ch;
+          inStr = false;
+        } else if (code < 0x20) {
+          sanitized += (ch === '\n' || ch === '\r' || ch === '\t') ? ' ' : '';
+        } else {
+          sanitized += ch;
+        }
+      } else {
+        if (ch === '"') inStr = true;
+        sanitized += ch;
+      }
+    }
+    sanitized = sanitized.replace(/,\s*([}\]])/g, '$1');
+    const parsed = JSON.parse(sanitized);
+    if (!Array.isArray(parsed)) throw new Error('배열 아님');
+    const valid = parsed.map(item => {
+      if (!item || typeof item.question !== 'string' || !item.question.trim()) return null;
+      const hint = typeof item.hint === 'string' ? item.hint.trim() : '';
+      if (item.type === 'tf') {
+        return {
+          type: 'tf',
+          question: item.question.trim(),
+          answer: Boolean(item.answer),
+          hint,
+        };
+      }
+      const choices = Array.isArray(item.choices) ? item.choices.map(c => String(c || '').trim()).filter(Boolean).slice(0, 3) : [];
+      if (choices.length < 2) return null;
+      const ans = Number.isInteger(item.answer) && item.answer >= 0 && item.answer < choices.length ? item.answer : 0;
+      return {
+        type: 'mc',
+        question: item.question.trim(),
+        choices,
+        answer: ans,
+        hint,
+      };
+    }).filter(Boolean);
+    addTranslateLog({ kind: '독해퀴즈', count: clean.length, ok: valid.length, model: geminiModel || '?', error: '' });
+    return valid;
+  } catch (e) {
+    lastGeminiError = `독해 퀴즈 파싱 실패: ${e.message}`;
+    addTranslateLog({ kind: '독해퀴즈', count: clean.length, ok: 0, model: geminiModel || '?', error: lastGeminiError });
+    return [];
+  }
+}
+
+// 이미지 파일을 리사이즈된 JPEG Base64로 변환 (Gemini Vision OCR용 — 전송 크기/토큰 절약)
+function fileToResizedBase64(file, maxDim = 1400, quality = 0.82) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        let w = img.width;
+        let h = img.height;
+        if (w > maxDim || h > maxDim) {
+          const ratio = Math.min(maxDim / w, maxDim / h);
+          w = Math.round(w * ratio);
+          h = Math.round(h * ratio);
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, w, h);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        URL.revokeObjectURL(url);
+        resolve(dataUrl.split(',')[1] || '');
+      } catch (e) {
+        URL.revokeObjectURL(url);
+        reject(e);
+      }
+    };
+    img.onerror = (err) => {
+      URL.revokeObjectURL(url);
+      reject(err);
+    };
+    img.src = url;
+  });
+}
+
+// Gemini 응답 JSON 문자열 내 이스케이프되지 않은 제어문자 정제
+function sanitizeJsonSlice(slice) {
+  let sanitized = '';
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < slice.length; i++) {
+    const ch = slice[i];
+    const code = slice.charCodeAt(i);
+    if (inStr) {
+      if (esc) {
+        sanitized += ch;
+        esc = false;
+      } else if (ch === '\\') {
+        sanitized += ch;
+        esc = true;
+      } else if (ch === '"') {
+        sanitized += ch;
+        inStr = false;
+      } else if (code < 0x20) {
+        sanitized += (ch === '\n' || ch === '\r' || ch === '\t') ? ' ' : '';
+      } else {
+        sanitized += ch;
+      }
+    } else {
+      if (ch === '"') inStr = true;
+      sanitized += ch;
+    }
+  }
+  return sanitized.replace(/,\s*([}\]])/g, '$1');
+}
+
+// Gemini 멀티모달 단어 OCR (1~5장 한 번에 1회 호출: 단어 + 뜻 + Use in Passage 표현 추출)
+async function geminiOcrWordsWithChunks(files) {
+  if (!geminiKey || !files || files.length === 0) return null;
+  const imgParts = [];
+  for (const f of files) {
+    const b64 = await fileToResizedBase64(f);
+    if (b64) imgParts.push({ inlineData: { mimeType: 'image/jpeg', data: b64 } });
+  }
+  if (imgParts.length === 0) return null;
+
+  const prompt = `You are extracting English vocabulary from textbook/worksheet photo(s) for a Korean 1st grader.
+Return ONLY a valid JSON array (no markdown fences, no commentary). Each object must have:
+- "word": the base English vocabulary word in lowercase (from the Word column or vocabulary list)
+- "meaning": concise Korean meaning of "word" suitable for a 1st grader (always provide this even if not printed on the page)
+- "chunkEn": the printed English phrase from "Use in Passage" / example phrase column if present on the page, otherwise ""
+- "chunkKo": the printed Korean translation of that phrase if present on the page (or concise natural Korean translation if chunkEn is present), otherwise ""
+
+STRICT RULES:
+1. Ignore column headers ("Word", "Use in Passage", "Write the word twice", etc.), unit/lesson titles, page numbers, red grading marks, student handwriting, and faint bleed-through text from the back page.
+2. Preserve the top-to-bottom order from the image(s) and deduplicate identical words.
+3. If the photo is a plain word list without any "Use in Passage" / phrase column, set "chunkEn": "" and "chunkKo": "".
+
+Example:
+[{"word":"grape","meaning":"포도","chunkEn":"gets grapes","chunkKo":"포도를 가져온다"}]`;
+
+  const out = await geminiCall([{ text: prompt }, ...imgParts], 4096, true);
+  if (!out) {
+    addTranslateLog({ kind: '사진OCR', count: files.length, ok: 0, model: geminiModel || GEMINI_MODELS[0], error: lastGeminiError });
+    return null;
+  }
+  try {
+    const jsonText = out.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+    const start = jsonText.indexOf('[');
+    const end = jsonText.lastIndexOf(']');
+    if (start < 0 || end <= start) throw new Error('JSON 배열 없음');
+    const parsed = JSON.parse(sanitizeJsonSlice(jsonText.slice(start, end + 1)));
+    if (!Array.isArray(parsed)) throw new Error('배열 아님');
+    const seen = new Set();
+    const items = [];
+    parsed.forEach(it => {
+      const w = String((it && it.word) || '').trim().toLowerCase();
+      if (!w || !/[a-z]/.test(w) || seen.has(w)) return;
+      seen.add(w);
+      items.push({
+        word: w,
+        meaning: tidyKo(String((it && it.meaning) || '').trim()),
+        chunkEn: String((it && it.chunkEn) || '').replace(/[\r\n\t]+/g, ' ').trim(),
+        chunkKo: tidyKo(String((it && it.chunkKo) || '').replace(/[\r\n\t]+/g, ' ').trim()),
+      });
+    });
+    addTranslateLog({ kind: '사진OCR', count: files.length, ok: items.length, model: geminiModel || '?', error: '' });
+    return items;
+  } catch (e) {
+    lastGeminiError = `사진 OCR 파싱 실패: ${e.message}`;
+    addTranslateLog({ kind: '사진OCR', count: files.length, ok: 0, model: geminiModel || '?', error: lastGeminiError });
+    return null;
+  }
 }
 
 // 번역 결과 다듬기 — 문장 끝의 어색한 쉼표/공백 정리
@@ -2082,6 +2305,57 @@ function App() {
     });
   };
 
+  // 지문 속 표현(Use in Passage) 저장/수정/삭제 (day.chunks = { word: { en, ko } })
+  const setWordChunk = (dayIdx, word, en, ko) => {
+    const w = (word || '').trim().toLowerCase();
+    if (!w) return;
+    const cleanEn = (en || '').trim();
+    const cleanKo = (ko || '').trim();
+    setData(prev => {
+      const arr = prev[currentKey] || [];
+      return {
+        ...prev, [currentKey]: arr.map((d, i) => {
+          if (i !== dayIdx) return d;
+          const nextChunks = { ...(d.chunks || {}) };
+          if (cleanEn) nextChunks[w] = { en: cleanEn, ko: cleanKo };
+          else delete nextChunks[w];
+          return { ...d, chunks: nextChunks };
+        })
+      };
+    });
+  };
+
+  // OCR 결과 일괄 추가 (단어 + 뜻 + 지문 속 표현 한 번에 저장)
+  const addWordBatchToDay = (dayIdx, items) => {
+    if (!Array.isArray(items) || items.length === 0) return;
+    setData(prev => {
+      const arr = prev[currentKey] || [];
+      return {
+        ...prev, [currentKey]: arr.map((d, i) => {
+          if (i !== dayIdx) return d;
+          const words = [...(d.words || [])];
+          const existing = new Set(words.map(x => (x || '').toLowerCase().trim()));
+          const meanings = { ...(d.meanings || {}) };
+          const chunks = { ...(d.chunks || {}) };
+          items.forEach(it => {
+            const w = (it.text || it.word || '').trim().toLowerCase();
+            if (!w) return;
+            if (!existing.has(w)) {
+              words.push(w);
+              existing.add(w);
+            }
+            const m = (it.meaning || '').trim();
+            if (m) meanings[w] = m;
+            const ce = (it.chunkEn || '').trim();
+            const ck = (it.chunkKo || '').trim();
+            if (ce) chunks[w] = { en: ce, ko: ck };
+          });
+          return { ...d, words, meanings, chunks };
+        })
+      };
+    });
+  };
+
   // ─── 학습 결과 기록 (day.wordStats = { word: {ok, ng, streak, lastNgAt} }) ───
   // ok=잘한 횟수 / ng=헤맨 횟수 / streak=연속 정답(2회면 약점 졸업)
   // 판정: 첫 시도에 힌트 없이 맞히면 ok, 헤매거나 힌트 쓰거나 넘어가면 ng
@@ -2411,6 +2685,34 @@ function App() {
     return { total: todo.length, done: n, byAi: 0, error: '' };
   };
 
+  // 지문 독해 퀴즈 저장/수정 (day.readingQuiz = [...])
+  const setSentenceReadingQuiz = (dayIdx, quiz) => {
+    setSentenceData(prev => {
+      const arr = prev[sentenceCurrentKey] || [];
+      const updated = {
+        ...prev, [sentenceCurrentKey]: arr.map((d, i) =>
+          i === dayIdx ? { ...d, readingQuiz: Array.isArray(quiz) ? quiz : [] } : d
+        )
+      };
+      saveSentenceData(updated);
+      return updated;
+    });
+  };
+
+  // 지문 독해 퀴즈 AI 자동 생성 (Lesson당 1회 호출 → Firestore 저장)
+  const generateSentenceReadingQuiz = async (dayIdx) => {
+    const arr = sentenceData[sentenceCurrentKey] || [];
+    const d = arr[dayIdx];
+    if (!d) return { ok: false, count: 0, error: '레슨을 찾을 수 없어요.' };
+    const sents = (d.sentences || []).map(x => (typeof x === 'string' ? x : (x && x.text) || '').trim()).filter(Boolean);
+    if (sents.length < 2) return { ok: false, count: 0, error: '문장이 2개 이상 있어야 독해 퀴즈를 만들 수 있어요.' };
+    if (!geminiKey) return { ok: false, count: 0, error: '설정에서 Gemini API 키를 먼저 등록해 주세요.' };
+    const quiz = await geminiGenerateReadingQuiz(sents);
+    if (!quiz.length) return { ok: false, count: 0, error: getLastGeminiError() || '독해 퀴즈 생성에 실패했어요.' };
+    setSentenceReadingQuiz(dayIdx, quiz);
+    return { ok: true, count: quiz.length, error: '' };
+  };
+
   const removeSentenceFromDay = (dayIdx, sentenceIdx) => {
     setSentenceData(prev => {
       const arr = prev[sentenceCurrentKey] || [];
@@ -2686,6 +2988,7 @@ function App() {
               <WordSetCourse
                 progressId={selectedDay ? `${currentKey}-${selectedDay.id || selectedDayIndex}` : ''}
                 words={selectedDay ? selectedDay.words : []}
+                chunks={selectedDay ? (selectedDay.chunks || {}) : {}}
                 azureKey={azureKey}
                 azureRegion={azureRegion}
                 speak={speakWordSimple}
@@ -2701,6 +3004,7 @@ function App() {
               <WordList
                 words={selectedDay ? selectedDay.words : []}
                 meanings={selectedDay ? (selectedDay.meanings || {}) : {}}
+                chunks={selectedDay ? (selectedDay.chunks || {}) : {}}
                 wordStats={selectedDay ? (selectedDay.wordStats || {}) : {}}
                 allWords={flattenAllDays(data).flatMap(d => d.words || [])} /* 같은 소리 친구 찾기 */
                 getImage={getImageUrl}
@@ -2727,10 +3031,10 @@ function App() {
                 onWordResult={recordWordResult}
                 stages={['quiz', 'speak']}
                 title="🔁 오늘 복습"
-                subtitle={`이 레슨 ${selectedDay ? selectedDay.words.length : 0}개 단어를 퀴즈·말하기로 한 번 더!`}
+                subtitle={`이 레슨 ${selectedDay ? selectedDay.words.length : 0}개 단어를 활동·말하기로 한 번 더!`}
               />
             ) : learnView === 'fixweak' ? (
-              /* ⚠️ 어려워한 단어만 모아서 다시 (퀴즈·말하기만, 진도 저장 없음) */
+              /* ⚠️ 어려워한 단어만 모아서 다시 (활동·말하기만, 진도 저장 없음) */
               <WordSetCourse
                 words={fixWords}
                 azureKey={azureKey}
@@ -2743,7 +3047,7 @@ function App() {
                 onWordResult={recordWordResult}
                 stages={['quiz', 'speak']}
                 title="⚠️ 어려워한 단어 다시!"
-                subtitle={`${fixWords.length}개 단어를 퀴즈·말하기로 다시 해요. 잘하면 ⚠️가 사라져요!`}
+                subtitle={`${fixWords.length}개 단어를 활동·말하기로 다시 해요. 잘하면 ⚠️가 사라져요!`}
               />
             ) : learnView === 'reviewquiz' ? (
               <ReviewQuiz
@@ -3047,11 +3351,14 @@ function App() {
                 addDay={addDay}
                 removeDay={removeDay}
                 addWordToDay={addWordToDay}
+                addWordBatchToDay={addWordBatchToDay}
                 removeWordFromDay={removeWordFromDay}
                 setWordMeaning={setWordMeaning}
+                setWordChunk={setWordChunk}
                 setWordImage={setWordImage}
                 fillMissingMeanings={fillMissingMeanings}
                 aiQuotaText={aiQuotaText}
+                aiLimitReached={aiUsed >= AI_DAILY_LIMIT}
                 lessonSortKey={lessonSortKey}
                 lessonSortOrder={lessonSortOrder}
                 updateDayDate={updateDayDate}
@@ -3180,6 +3487,8 @@ function App() {
                 reorderSentenceInDay={reorderSentenceInDay}
                 setSentenceMeaning={setSentenceMeaning}
                 fillMissingSentenceMeanings={fillMissingSentenceMeanings}
+                setSentenceReadingQuiz={setSentenceReadingQuiz}
+                generateSentenceReadingQuiz={generateSentenceReadingQuiz}
                 aiQuotaText={aiQuotaText}
                 lessonSortKey={lessonSortKey}
                 lessonSortOrder={lessonSortOrder}
@@ -3676,7 +3985,7 @@ function App() {
 // ======================================================
 // 관리자 페이지 컴포넌트
 // ======================================================
-function AdminPage({ days, addDay, removeDay, addWordToDay, removeWordFromDay, setWordMeaning, setWordImage, fillMissingMeanings, aiQuotaText, updateDayDate, updateDayName, selectedYear, selectedMonth, handleYearChange, handleMonthChange, lessonSortKey = 'name', lessonSortOrder = 'asc' }) {
+function AdminPage({ days, addDay, removeDay, addWordToDay, addWordBatchToDay, removeWordFromDay, setWordMeaning, setWordChunk, setWordImage, fillMissingMeanings, aiQuotaText, aiLimitReached = false, updateDayDate, updateDayName, selectedYear, selectedMonth, handleYearChange, handleMonthChange, lessonSortKey = 'name', lessonSortOrder = 'asc' }) {
   return (
     <div className="admin-container">
       {/* Year / Month selector */}
@@ -3722,11 +4031,14 @@ function AdminPage({ days, addDay, removeDay, addWordToDay, removeWordFromDay, s
             dayIdx={dayIdx}
             removeDay={removeDay}
             addWordToDay={addWordToDay}
+            addWordBatchToDay={addWordBatchToDay}
             removeWordFromDay={removeWordFromDay}
             setWordMeaning={setWordMeaning}
+            setWordChunk={setWordChunk}
             setWordImage={setWordImage}
             fillMissingMeanings={fillMissingMeanings}
             aiQuotaText={aiQuotaText}
+            aiLimitReached={aiLimitReached}
             updateDayDate={updateDayDate}
             updateDayName={updateDayName}
           />
@@ -3739,7 +4051,7 @@ function AdminPage({ days, addDay, removeDay, addWordToDay, removeWordFromDay, s
 // ======================================================
 // Day 카드 컴포넌트
 // ======================================================
-function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setWordMeaning, setWordImage, fillMissingMeanings, aiQuotaText, updateDayDate, updateDayName }) {
+function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, removeWordFromDay, setWordMeaning, setWordChunk, setWordImage, fillMissingMeanings, aiQuotaText, aiLimitReached = false, updateDayDate, updateDayName }) {
   const [newWord, setNewWord] = useState('');
   const [collapsed, setCollapsed] = useState(true);
   const [deleteWordConfirm, setDeleteWordConfirm] = useState(-1);
@@ -3748,6 +4060,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
   const [nameDraft, setNameDraft] = useState(day.name);
   const [fillingKo, setFillingKo] = useState(false); // 뜻 자동 채우기 진행 중
   const [koPicker, setKoPicker] = useState(null);    // { word, draft, candidates, loading }
+  const [chunkPicker, setChunkPicker] = useState(null); // { word, en, ko } 지문 속 표현 편집 팝업
   const [imgPicker, setImgPicker] = useState(null);  // { word, sel, candidates, loading }
   const inputRef = useRef(null);
   const dateRef = useRef(null);
@@ -3954,6 +4267,33 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
     const previewUrls = files.map(f => URL.createObjectURL(f));
     setOcr({ loading: true, results: null, previewUrls, engine: '', multiProgress: files.length > 1 ? { current: 0, total: files.length } : null });
 
+    // 1순위: Gemini 멀티모달 OCR (1~5장 1회 호출로 단어 + 뜻 + Use in Passage 일괄 추출)
+    // 하루 한도 초과 시 자동으로 기존 Azure Vision → Tesseract OCR 폴백
+    if (geminiKey && !aiLimitReached) {
+      try {
+        const gItems = await geminiOcrWordsWithChunks(files);
+        if (gItems && gItems.length > 0) {
+          setOcr({
+            loading: false,
+            results: gItems.map(it => ({
+              text: it.word,
+              meaning: it.meaning || '',
+              chunkEn: it.chunkEn || '',
+              chunkKo: it.chunkKo || '',
+              checked: true,
+            })),
+            previewUrls,
+            engine: 'gemini',
+            multiProgress: files.length > 1 ? { current: files.length, total: files.length } : null,
+          });
+          return;
+        }
+      } catch (gErr) {
+        console.warn('Gemini OCR 폴백:', gErr);
+      }
+    }
+
+    // 2순위 폴백: 기존 Azure Vision → Tesseract OCR
     const seen = new Set();
     let allWords = [];
     let lastEngine = '';
@@ -3966,7 +4306,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
 
     setOcr({
       loading: false,
-      results: allWords.map(text => ({ text, checked: true })),
+      results: allWords.map(text => ({ text, meaning: '', chunkEn: '', chunkKo: '', checked: true })),
       previewUrls,
       engine: lastEngine,
       multiProgress: files.length > 1 ? { current: files.length, total: files.length } : null,
@@ -3975,7 +4315,12 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
 
   const handleOcrAddAll = () => {
     if (!ocr.results) return;
-    ocr.results.filter(r => r.checked && r.text.trim()).forEach(r => addWordToDay(dayIdx, r.text.trim()));
+    const picked = ocr.results.filter(r => r.checked && (r.text || '').trim());
+    if (addWordBatchToDay) {
+      addWordBatchToDay(dayIdx, picked);
+    } else {
+      picked.forEach(r => addWordToDay(dayIdx, r.text.trim()));
+    }
     (ocr.previewUrls || []).forEach(u => URL.revokeObjectURL(u));
     setOcr({ loading: false, results: null, previewUrls: [], engine: '', multiProgress: null });
     setCollapsed(false);
@@ -3987,7 +4332,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
   };
 
   const toggleOcrItem = (idx) => setOcr(prev => ({ ...prev, results: prev.results.map((r, i) => i === idx ? { ...r, checked: !r.checked } : r) }));
-  const updateOcrText = (idx, text) => setOcr(prev => ({ ...prev, results: prev.results.map((r, i) => i === idx ? { ...r, text } : r) }));
+  const updateOcrField = (idx, field, val) => setOcr(prev => ({ ...prev, results: prev.results.map((r, i) => i === idx ? { ...r, [field]: val } : r) }));
 
   return (
     <div className="day-card">
@@ -4047,6 +4392,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
         {day.words.map((word, wordIdx) => {
           const isLearned = (day.learnedWords || []).includes(wordIdx);
           const ko = (day.meanings || {})[word] || '';
+          const ch = (day.chunks || {})[word] || null;
           return (
             <div className={`word-tag ${isLearned ? 'learned' : ''}`} key={wordIdx}>
               {isLearned && '✅ '}{word}
@@ -4057,6 +4403,14 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
                 onClick={() => openMeaningPicker(word, ko)}
               >
                 {ko || '뜻 입력'}
+              </button>
+              {/* 지문 속 표현 (Use in Passage) */}
+              <button
+                className={`word-chunk-btn ${ch && ch.en ? '' : 'empty'}`}
+                title={ch && ch.en ? `${ch.en}${ch.ko ? ' · ' + ch.ko : ''} (클릭하여 수정)` : '지문 속 표현 추가'}
+                onClick={() => setChunkPicker({ word, en: (ch && ch.en) || '', ko: (ch && ch.ko) || '' })}
+              >
+                {ch && ch.en ? `💬 ${ch.en}` : '💬'}
               </button>
               {/* 그림 고르기 (자동 선택이 틀렸을 때) */}
               <button
@@ -4157,7 +4511,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
             <span className="ocr-results-title">
               📷 인식된 단어 ({ocr.results.filter(r => r.checked).length}개 선택){ocr.multiProgress ? ` — ${ocr.multiProgress.total}장 처리` : ''}
               <span className={`ocr-engine-badge ${ocr.engine}`}>
-                {ocr.engine === 'azure' ? '☁️ Azure Vision' : '💻 로컬 OCR'}
+                {ocr.engine === 'gemini' ? '✨ Gemini AI' : ocr.engine === 'azure' ? '☁️ Azure Vision' : '💻 로컬 OCR'}
               </span>
             </span>
             <div className="ocr-results-actions">
@@ -4178,12 +4532,51 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
             </div>
           )}
           <div className="ocr-results-list">
-            {ocr.results.map((item, idx) => (
-              <div className={`ocr-result-item ${item.checked ? 'checked' : ''}`} key={idx}>
-                <input type="checkbox" checked={item.checked} onChange={() => toggleOcrItem(idx)} />
-                <input type="text" className="ocr-result-text" value={item.text} onChange={(e) => updateOcrText(idx, e.target.value)} />
-              </div>
-            ))}
+            {(() => {
+              const showRich = ocr.engine === 'gemini' || ocr.results.some(r => r.meaning || r.chunkEn || r.chunkKo);
+              const hasChunk = ocr.results.some(r => r.chunkEn || r.chunkKo);
+              return ocr.results.map((item, idx) => (
+                <div className={`ocr-result-item ${showRich ? 'ocr-result-rich' : ''} ${item.checked ? 'checked' : ''}`} key={idx}>
+                  <div className="ocr-rich-row">
+                    <input type="checkbox" checked={item.checked} onChange={() => toggleOcrItem(idx)} />
+                    <input
+                      type="text"
+                      className="ocr-result-text"
+                      value={item.text}
+                      placeholder="단어"
+                      onChange={(e) => updateOcrField(idx, 'text', e.target.value)}
+                    />
+                    {showRich && (
+                      <input
+                        type="text"
+                        className="ocr-result-meaning"
+                        value={item.meaning || ''}
+                        placeholder="한글 뜻"
+                        onChange={(e) => updateOcrField(idx, 'meaning', e.target.value)}
+                      />
+                    )}
+                  </div>
+                  {(hasChunk || item.chunkEn || item.chunkKo) && (
+                    <div className="ocr-rich-row ocr-rich-sub">
+                      <input
+                        type="text"
+                        className="ocr-result-chunk"
+                        value={item.chunkEn || ''}
+                        placeholder="지문 속 표현 (예: gets grapes)"
+                        onChange={(e) => updateOcrField(idx, 'chunkEn', e.target.value)}
+                      />
+                      <input
+                        type="text"
+                        className="ocr-result-chunk-ko"
+                        value={item.chunkKo || ''}
+                        placeholder="표현 뜻 (예: 포도를 가져온다)"
+                        onChange={(e) => updateOcrField(idx, 'chunkKo', e.target.value)}
+                      />
+                    </div>
+                  )}
+                </div>
+              ));
+            })()}
           </div>
           {ocr.results.length === 0 && (
             <div className="ocr-no-results">영문 단어를 찾지 못했어요. 다른 사진을 시도해 주세요.</div>
@@ -4227,6 +4620,42 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
               <button className="ko-picker-save" onClick={() => {
                 if (setWordMeaning) setWordMeaning(dayIdx, koPicker.word, (koPicker.draft || '').trim());
                 setKoPicker(null);
+              }}>저장</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 지문 속 표현 (Use in Passage) 편집 팝업 */}
+      {chunkPicker && (
+        <div className="sentence-delete-overlay" onClick={() => setChunkPicker(null)}>
+          <div className="ko-picker" onClick={(e) => e.stopPropagation()}>
+            <div className="ko-picker-title">📖 <b>{chunkPicker.word}</b> 지문 속 표현</div>
+            <input
+              className="ko-picker-input"
+              value={chunkPicker.en}
+              onChange={(e) => setChunkPicker(p => ({ ...p, en: e.target.value }))}
+              placeholder="영어 표현 (예: gets grapes)"
+              autoFocus
+            />
+            <input
+              className="ko-picker-input"
+              style={{ marginTop: 8 }}
+              value={chunkPicker.ko}
+              onChange={(e) => setChunkPicker(p => ({ ...p, ko: e.target.value }))}
+              placeholder="한글 뜻 (예: 포도를 가져온다)"
+            />
+            <div className="sentence-delete-btns" style={{ marginTop: 12 }}>
+              {chunkPicker.en && (
+                <button className="sentence-delete-cancel" style={{ color: '#d14848' }} onClick={() => {
+                  if (setWordChunk) setWordChunk(dayIdx, chunkPicker.word, '', '');
+                  setChunkPicker(null);
+                }}>삭제</button>
+              )}
+              <button className="sentence-delete-cancel" onClick={() => setChunkPicker(null)}>취소</button>
+              <button className="ko-picker-save" onClick={() => {
+                if (setWordChunk) setWordChunk(dayIdx, chunkPicker.word, chunkPicker.en, chunkPicker.ko);
+                setChunkPicker(null);
               }}>저장</button>
             </div>
           </div>
@@ -4309,7 +4738,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, removeWordFromDay, setW
 // ======================================================
 // 문장 관리 페이지 컴포넌트
 // ======================================================
-function SentenceAdminPage({ days, addDay, removeDay, addSentenceToDay, removeSentenceFromDay, editSentenceInDay, reorderSentenceInDay, setSentenceMeaning, fillMissingSentenceMeanings, aiQuotaText, updateDayDate, updateDayName, selectedYear, selectedMonth, handleYearChange, handleMonthChange, lessonSortKey = 'name', lessonSortOrder = 'asc' }) {
+function SentenceAdminPage({ days, addDay, removeDay, addSentenceToDay, removeSentenceFromDay, editSentenceInDay, reorderSentenceInDay, setSentenceMeaning, fillMissingSentenceMeanings, setSentenceReadingQuiz, generateSentenceReadingQuiz, aiQuotaText, updateDayDate, updateDayName, selectedYear, selectedMonth, handleYearChange, handleMonthChange, lessonSortKey = 'name', lessonSortOrder = 'asc' }) {
   return (
     <div className="admin-container">
       {/* Year / Month selector */}
@@ -4360,6 +4789,8 @@ function SentenceAdminPage({ days, addDay, removeDay, addSentenceToDay, removeSe
             reorderSentenceInDay={reorderSentenceInDay}
             setSentenceMeaning={setSentenceMeaning}
             fillMissingSentenceMeanings={fillMissingSentenceMeanings}
+            setSentenceReadingQuiz={setSentenceReadingQuiz}
+            generateSentenceReadingQuiz={generateSentenceReadingQuiz}
             aiQuotaText={aiQuotaText}
             updateDayDate={updateDayDate}
             updateDayName={updateDayName}
@@ -4373,8 +4804,11 @@ function SentenceAdminPage({ days, addDay, removeDay, addSentenceToDay, removeSe
 // ======================================================
 // 문장 Lesson 카드 컴포넌트
 // ======================================================
-function SentenceDayCard({ day, dayIdx, removeDay, addSentenceToDay, removeSentenceFromDay, editSentenceInDay, reorderSentenceInDay, setSentenceMeaning, fillMissingSentenceMeanings, aiQuotaText, updateDayDate, updateDayName }) {
+function SentenceDayCard({ day, dayIdx, removeDay, addSentenceToDay, removeSentenceFromDay, editSentenceInDay, reorderSentenceInDay, setSentenceMeaning, fillMissingSentenceMeanings, setSentenceReadingQuiz, generateSentenceReadingQuiz, aiQuotaText, updateDayDate, updateDayName }) {
   const [fillingKo, setFillingKo] = useState(false); // 뜻 자동 채우기 진행 중
+  const [makingQuiz, setMakingQuiz] = useState(false); // 독해 퀴즈 생성 중
+  const [editingQuiz, setEditingQuiz] = useState(false); // 독해 퀴즈 편집 열림
+  const [quizDraft, setQuizDraft] = useState([]); // 독해 퀴즈 편집 초안
   const [newSentence, setNewSentence] = useState('');
   const [collapsed, setCollapsed] = useState(true);
   const [editingIdx, setEditingIdx] = useState(-1);
@@ -4839,6 +5273,169 @@ function SentenceDayCard({ day, dayIdx, removeDay, addSentenceToDay, removeSente
             ♻️ 전체 다시 번역
           </button>
           <span className="ai-quota-note">뜻은 등록 후 여기서 한 번에 채워요 · {aiQuotaText}</span>
+        </div>
+      )}
+
+      {sentences.length >= 2 && generateSentenceReadingQuiz && (
+        <div className="rq-admin-box">
+          <div className="rq-admin-bar">
+            <span className="rq-admin-label">
+              📖 독해 퀴즈 {day.readingQuiz && day.readingQuiz.length > 0 ? `(${day.readingQuiz.length}문제)` : '(없음)'}
+            </span>
+            <button
+              className="fill-meaning-btn"
+              disabled={makingQuiz}
+              onClick={async () => {
+                if (day.readingQuiz && day.readingQuiz.length > 0) {
+                  if (!window.confirm('기존 독해 퀴즈를 덮어쓰고 새로 생성할까요?')) return;
+                }
+                setMakingQuiz(true);
+                try {
+                  const res = await generateSentenceReadingQuiz(dayIdx);
+                  if (res.ok) {
+                    setEditingQuiz(false);
+                    alert(`독해 퀴즈 ${res.count}문제가 생성되었어요!`);
+                  } else {
+                    alert(res.error || '독해 퀴즈 생성에 실패했어요.');
+                  }
+                } finally {
+                  setMakingQuiz(false);
+                }
+              }}
+            >
+              {makingQuiz ? '✨ 생성 중...' : (day.readingQuiz && day.readingQuiz.length > 0 ? '♻️ 다시 생성' : '✨ 독해 퀴즈 자동 생성')}
+            </button>
+            <button
+              className="fill-meaning-btn redo"
+              onClick={() => {
+                if (!editingQuiz) {
+                  setQuizDraft(JSON.parse(JSON.stringify(day.readingQuiz || [])));
+                }
+                setEditingQuiz(v => !v);
+              }}
+            >
+              {editingQuiz ? '닫기' : '✏️ 편집'}
+            </button>
+            {day.readingQuiz && day.readingQuiz.length > 0 && (
+              <button
+                className="fill-meaning-btn redo"
+                onClick={() => {
+                  if (!window.confirm('이 레슨의 독해 퀴즈를 삭제할까요?')) return;
+                  setSentenceReadingQuiz(dayIdx, []);
+                  setEditingQuiz(false);
+                }}
+              >
+                🗑️ 삭제
+              </button>
+            )}
+          </div>
+
+          {editingQuiz && (
+            <div className="rq-admin-editor">
+              {quizDraft.map((q, qi) => (
+                <div key={qi} className="rq-admin-item">
+                  <div className="rq-admin-item-head">
+                    <span className="rq-admin-type">
+                      #{qi + 1} {q.type === 'tf' ? 'O/X (True/False)' : '3지선다 객관식'}
+                    </span>
+                    <button
+                      type="button"
+                      className="fill-meaning-btn redo"
+                      onClick={() => setQuizDraft(prev => prev.filter((_, idx) => idx !== qi))}
+                    >
+                      삭제
+                    </button>
+                  </div>
+                  <input
+                    className="rq-admin-input"
+                    value={q.question || ''}
+                    placeholder="질문 (영어)"
+                    onChange={(e) => setQuizDraft(prev => prev.map((it, idx) => idx === qi ? { ...it, question: e.target.value } : it))}
+                  />
+                  {q.type === 'tf' ? (
+                    <div className="rq-admin-choice-row">
+                      <label style={{ fontSize: '0.88rem', fontWeight: 700 }}>
+                        <input
+                          type="radio"
+                          name={`rq-tf-${dayIdx}-${qi}`}
+                          checked={Boolean(q.answer) === true}
+                          onChange={() => setQuizDraft(prev => prev.map((it, idx) => idx === qi ? { ...it, answer: true } : it))}
+                        /> True (맞아요)
+                      </label>
+                      <label style={{ fontSize: '0.88rem', fontWeight: 700, marginLeft: 10 }}>
+                        <input
+                          type="radio"
+                          name={`rq-tf-${dayIdx}-${qi}`}
+                          checked={Boolean(q.answer) === false}
+                          onChange={() => setQuizDraft(prev => prev.map((it, idx) => idx === qi ? { ...it, answer: false } : it))}
+                        /> False (틀려요)
+                      </label>
+                    </div>
+                  ) : (
+                    [0, 1, 2].map(ci => (
+                      <div key={ci} className="rq-admin-choice-row">
+                        <input
+                          type="radio"
+                          name={`rq-mc-${dayIdx}-${qi}`}
+                          checked={Number(q.answer) === ci}
+                          onChange={() => setQuizDraft(prev => prev.map((it, idx) => idx === qi ? { ...it, answer: ci } : it))}
+                          title="정답 선택"
+                        />
+                        <input
+                          className="rq-admin-input"
+                          value={(q.choices && q.choices[ci]) || ''}
+                          placeholder={`보기 ${String.fromCharCode(65 + ci)}`}
+                          onChange={(e) => setQuizDraft(prev => prev.map((it, idx) => {
+                            if (idx !== qi) return it;
+                            const next = [...(it.choices || ['', '', ''])];
+                            next[ci] = e.target.value;
+                            return { ...it, choices: next };
+                          }))}
+                        />
+                      </div>
+                    ))
+                  )}
+                  <input
+                    className="rq-admin-input"
+                    value={q.hint || ''}
+                    placeholder="💡 힌트 (지문 속 근거 문장)"
+                    onChange={(e) => setQuizDraft(prev => prev.map((it, idx) => idx === qi ? { ...it, hint: e.target.value } : it))}
+                  />
+                </div>
+              ))}
+              <div className="rq-admin-footer">
+                <button
+                  type="button"
+                  className="fill-meaning-btn redo"
+                  onClick={() => setQuizDraft(prev => [...prev, { type: 'mc', question: '', choices: ['', '', ''], answer: 0, hint: '' }])}
+                >
+                  ➕ 객관식 추가
+                </button>
+                <button
+                  type="button"
+                  className="fill-meaning-btn redo"
+                  onClick={() => setQuizDraft(prev => [...prev, { type: 'tf', question: '', answer: true, hint: '' }])}
+                >
+                  ➕ O/X 추가
+                </button>
+                <button
+                  type="button"
+                  className="fill-meaning-btn"
+                  onClick={() => {
+                    const cleaned = quizDraft.filter(q => (q.question || '').trim()).map(q => q.type === 'tf'
+                      ? { type: 'tf', question: q.question.trim(), answer: Boolean(q.answer), hint: (q.hint || '').trim() }
+                      : { type: 'mc', question: q.question.trim(), choices: (q.choices || []).map(c => (c || '').trim()).filter(Boolean), answer: Number(q.answer) || 0, hint: (q.hint || '').trim() }
+                    );
+                    setSentenceReadingQuiz(dayIdx, cleaned);
+                    setEditingQuiz(false);
+                    alert('독해 퀴즈가 저장되었어요!');
+                  }}
+                >
+                  💾 저장
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

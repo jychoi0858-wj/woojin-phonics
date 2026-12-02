@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>펀펀영어 운영 매뉴얼 (부모용)</title>
+<style>
+  :root{
+    --bg:#fbfcfe; --card:#fff; --ink:#25304a; --sub:#697489; --line:#e5e9f2;
+    --accent:#e2640f; --accent-soft:#fff4e8; --green:#2b7a4b; --green-soft:#edfaf2;
+    --blue:#2b62b8; --blue-soft:#eef3fc; --red:#b23b3b; --red-soft:#fdf1f1;
+    --kr:"Pretendard","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--kr);line-height:1.75;
+       font-size:15.5px;-webkit-text-size-adjust:100%}
+  a{color:var(--blue)}
+
+  /* ── 레이아웃 ── */
+  .wrap{display:flex;gap:0;max-width:1280px;margin:0 auto;align-items:flex-start}
+  nav{position:sticky;top:0;width:262px;flex-shrink:0;height:100vh;overflow-y:auto;
+      padding:22px 14px 40px;border-right:1px solid var(--line);background:var(--card)}
+  main{flex:1;min-width:0;padding:30px 34px 90px}
+  @media(max-width:900px){
+    .wrap{flex-direction:column}
+    nav{position:static;width:100%;height:auto;border-right:none;border-bottom:1px solid var(--line)}
+    main{padding:22px 18px 70px}
+  }
+
+  /* ── 목차 ── */
+  .navtitle{font-size:1.02rem;font-weight:800;margin:0 6px 12px}
+  .navtitle small{display:block;font-weight:500;color:var(--sub);font-size:.76rem;margin-top:3px}
+  #q{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:9px;
+     font-family:inherit;font-size:.88rem;margin-bottom:12px;outline:none}
+  #q:focus{border-color:var(--accent)}
+  nav ol{list-style:none;margin:0;padding:0;counter-reset:c}
+  nav ol li{counter-increment:c}
+  nav ol a{display:block;padding:6px 8px;border-radius:7px;text-decoration:none;color:var(--ink);
+           font-size:.87rem;font-weight:600}
+  nav ol a::before{content:counter(c) ". ";color:var(--sub);font-weight:700}
+  nav ol a:hover{background:var(--blue-soft)}
+  #qinfo{font-size:.8rem;color:var(--sub);padding:4px 8px}
+
+  /* ── 본문 ── */
+  h1{font-size:1.7rem;margin:0 0 6px;letter-spacing:-.4px}
+  .lead{color:var(--sub);margin:0 0 26px;font-size:.94rem}
+  section{background:var(--card);border:1px solid var(--line);border-radius:14px;
+          padding:22px 24px;margin-bottom:16px}
+  section>h2{font-size:1.22rem;margin:0 0 14px;padding-bottom:10px;border-bottom:2px solid var(--accent-soft)}
+  h3{font-size:1.03rem;margin:22px 0 8px;color:var(--accent)}
+  h4{font-size:.95rem;margin:16px 0 6px}
+  p{margin:8px 0}
+  ul,ol{margin:8px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{background:#f1f4f9;border-radius:5px;padding:1px 6px;font-size:.87em;
+       font-family:Consolas,Menlo,monospace}
+  hr{border:none;border-top:1px dashed var(--line);margin:20px 0}
+
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.9rem}
+  th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+  th{background:#f5f7fb;font-weight:700;white-space:nowrap}
+  td code{white-space:nowrap}
+
+  .box{border-radius:10px;padding:13px 16px;margin:14px 0;font-size:.92rem}
+  .tip{background:var(--green-soft);border-left:4px solid var(--green)}
+  .warn{background:var(--red-soft);border-left:4px solid var(--red)}
+  .note{background:var(--blue-soft);border-left:4px solid var(--blue)}
+  .box b{color:inherit}
+  .box p:first-child{margin-top:0} .box p:last-child{margin-bottom:0}
+
+  .steps{counter-reset:s;list-style:none;padding-left:0}
+  .steps>li{counter-increment:s;position:relative;padding-left:38px;margin:12px 0}
+  .steps>li::before{content:counter(s);position:absolute;left:0;top:1px;width:26px;height:26px;
+    background:var(--accent);color:#fff;border-radius:50%;text-align:center;line-height:26px;
+    font-size:.82rem;font-weight:800}
+
+  .kbd{display:inline-block;background:#fff;border:1px solid #cfd6e4;border-bottom-width:2px;
+       border-radius:6px;padding:1px 7px;font-size:.85em;font-weight:700}
+  .pill{display:inline-block;background:var(--accent-soft);color:var(--accent);
+        border-radius:999px;padding:2px 10px;font-size:.8rem;font-weight:700}
+  .req{color:var(--red);font-weight:700} .opt{color:var(--sub)}
+  .hidden{display:none!important}
+
+  @media print{
+    nav{display:none} main{padding:0} body{font-size:11pt;background:#fff}
+    section{break-inside:avoid;border:none;padding:0 0 10px;margin-bottom:14px}
+    section>h2{break-after:avoid}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<nav>
+  <div class="navtitle">펀펀영어 운영 매뉴얼<small>부모용 · 2026년 9월 기준</small></div>
+  <input id="q" type="search" placeholder="🔍 찾기 (예: 소리, 메달, 복습)">
+  <div id="qinfo"></div>
+  <ol id="toc"></ol>
+</nav>
+
+<main>
+<h1>펀펀영어 운영 매뉴얼</h1>
+<p class="lead">아이에게 무엇을 어떻게 가르치고, 부모가 무엇을 관리하는지 정리한 문서입니다.
+목차에서 고르거나 왼쪽 찾기 칸에 단어를 넣어 보세요.</p>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-start">
+<h2>이 앱은 무엇인가</h2>
+
+<p>한국 아이를 위한 영어 파닉스·읽기 학습 웹앱입니다. 브라우저에서 열지만 홈 화면에 추가하면 앱처럼 씁니다.</p>
+
+<table>
+<tr><th>주소</th><td><code>https://jychoi0858-wj.github.io/woojin-phonics</code></td></tr>
+<tr><th>쓰는 기기</th><td>아이패드 · 안드로이드 태블릿 <b>가로모드</b> 기준으로 화면을 맞췄습니다</td></tr>
+<tr><th>로그인</th><td>계정을 만들면 학습 데이터가 계정에 저장됩니다. 로그인 화면에서 <b>비밀번호 저장</b>을 켜 두면 아이가 매번 입력하지 않습니다</td></tr>
+<tr><th>화면 구성</th><td>왼쪽 = 학습 내용 / 오른쪽 = 무엇을 배울지 고르는 곳</td></tr>
+</table>
+
+<h3>홈 화면에 추가하기</h3>
+<p>⚙️ 설정 맨 아래 <b>홈 화면에 추가</b>를 누르면 설치됩니다. 버튼이 안 보이면 크롬 메뉴(⋮) → "홈 화면에 추가"를 쓰세요.
+설치하면 주소창 없이 전체화면으로 열리고, 아이가 다른 사이트로 새는 것도 줄어듭니다.</p>
+
+<div class="box note">
+<p><b>뒤로가기</b> — 태블릿의 뒤로가기 버튼을 누르면 한 단계씩만 돌아갑니다. 팝업 → 학습 화면 → 단어학습 순서입니다.
+학습 도중에 실수로 앱이 닫히지 않습니다.</p>
+</div>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-screens">
+<h2>화면 여섯 개</h2>
+
+<p>맨 위 헤더의 버튼으로 옮겨 다닙니다.</p>
+
+<table>
+<tr><th>버튼</th><th>무엇을 하나</th><th>언제 쓰나</th></tr>
+<tr><td><b>🔤 파닉스</b></td><td>글자가 내는 <b>소리</b>를 하나씩 배웁니다. 54개 소리를 7단계로 나눠 놨습니다</td><td>읽는 힘을 기를 때. 등록한 단어와 무관하게 언제든</td></tr>
+<tr><td><b>🍎 단어학습</b></td><td>기본 화면. Lesson을 골라 단어를 배웁니다</td><td>평소 학습의 중심</td></tr>
+<tr><td><b>📝 문장 학습</b></td><td>문장 듣기·끊어읽기·발음 평가·퀴즈·노래</td><td>단어를 어느 정도 알게 된 뒤</td></tr>
+<tr><td><b>📖 문장 암기</b></td><td>문장을 반복 재생합니다. <b>화면을 꺼도 계속 나옵니다</b></td><td>차 안, 잠자기 전 흘려듣기</td></tr>
+<tr><td><b>📚 책 읽기</b></td><td>그림책을 페이지 넘기며 읽습니다. 단어를 누르면 발음이 나옵니다</td><td>학습이 아니라 읽는 재미를 줄 때</td></tr>
+<tr><td><b>⚙️ 설정</b></td><td>난이도, 파닉스 음원 등록, 사용량 확인, API 키</td><td>부모만</td></tr>
+</table>
+</section>
+
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-words">
+<h2>단어 가르치기</h2>
+
+<h3>1단계 · Lesson 만들고 단어 넣기</h3>
+<p>오른쪽 아래 <b>📋 단어 관리</b>에서 합니다.</p>
+<ol class="steps">
+<li>년/월을 고르고 <b>➕ Lesson 추가</b>. 오늘 날짜가 자동으로 들어갑니다.</li>
+<li>Lesson 이름(예: <code>Unit 3 동물</code>)과 날짜를 ✏️로 고칩니다.
+    <b>날짜는 복습 주기 계산에 쓰이니</b> 실제 배운 날로 맞춰 주세요.</li>
+<li>단어를 넣습니다. 직접 입력하거나 <b>📷 OCR</b>로 교재를 찍습니다.</li>
+</ol>
+
+<h4>📷 사진으로 단어 읽어오기</h4>
+<p>📷 버튼 → <b>카메라 촬영</b> 또는 <b>사진첩에서 선택</b>(한 번에 최대 5장).
+읽어온 단어가 체크박스로 나오니 필요한 것만 골라 담습니다. 글자를 고칠 수도 있습니다.</p>
+<ul>
+<li>한 줄에 단어가 1~3개면 <b>구(句)로 묶어</b> 넣습니다 — <code>look forward to</code>가 셋으로 쪼개지지 않습니다</li>
+<li>4개 이상이면 단어별로 나눕니다</li>
+<li>어떤 방식으로 읽었는지 배지로 표시합니다 — <span class="pill">☁️ Azure Vision</span> <span class="pill">💻 로컬 OCR</span></li>
+</ul>
+
+<h3>2단계 · 뜻과 그림 정하기</h3>
+<p>단어 태그의 <b>뜻 버튼</b>과 <b>🖼️ 그림 고르기</b>를 누릅니다.</p>
+
+<h4>뜻 한 번에 채우기</h4>
+<p>Lesson 아래 <b>🇰🇷 빈 뜻 자동 채우기</b>를 누르면 비어 있는 것만 AI가 채웁니다.
+<b>♻️ 전체 다시 번역</b>은 직접 고친 것까지 덮어쓰니 주의하세요.</p>
+<div class="box tip">
+<p><b>왜 한 번에 하나</b> — 같은 Lesson의 단어들을 한 묶음으로 보내면서 서로를 문맥으로 씁니다.
+그래서 <code>nut</code>이 "너트(볼트)"가 아니라 <b>"견과"</b>로 번역됩니다. AI 사용량도 훨씬 적게 듭니다.
+단어를 하나씩 등록할 때는 자동 번역을 하지 않으니, <b>다 넣고 마지막에 한 번</b> 누르세요.</p>
+</div>
+
+<h4>그림이 이상할 때</h4>
+<p><b>🖼️ 그림 고르기</b>를 누르면 후보 12개가 그리드로 나옵니다. 마음에 드는 걸 직접 고르세요.
+<code>dig</code>인데 여우 그림이 나오는 것 같은 일을 이렇게 해결합니다. "지정 해제"를 누르면 자동 선택으로 돌아갑니다.</p>
+
+<h3>3단계 · 아이에게 학습시키기</h3>
+<p>Lesson을 고르면 버튼 네 개가 나옵니다. <b>목적이 다릅니다.</b></p>
+
+<table>
+<tr><th>버튼</th><th>진행</th><th>이럴 때 쓰세요</th></tr>
+<tr><td><b>📖 단어 학습</b></td>
+    <td>단어를 목록으로 보며 하나씩 듣고 읽습니다. 순서 없이 자유롭게</td>
+    <td>처음 만나는 단어를 훑어볼 때. 부모가 옆에서 함께</td></tr>
+<tr><td><b>🎒 세트 학습</b></td>
+    <td><b>듣기 → 쓰기 → 활동 → 말하기</b>를 단어마다 반복하고 마지막에 게임</td>
+    <td>제대로 익히게 할 때. 아이 혼자서도 됩니다. <b>🏅메달이 붙는 유일한 길</b></td></tr>
+<tr><td><b>🔁 오늘 복습</b></td>
+    <td>같은 Lesson을 <b>활동 → 말하기</b>만 빠르게</td>
+    <td>어제 배운 것을 오늘 다시 확인할 때</td></tr>
+<tr><td><b>📝 복습 퀴즈</b></td>
+    <td>여러 Lesson에서 모아 최대 10문제</td>
+    <td>지난 것을 잊지 않게. 아래 <a href="#s-weak">약점 기록</a>과 연결됩니다</td></tr>
+</table>
+
+<h4>단어 학습에서 볼 수 있는 것</h4>
+<p>단어를 누르면 카드가 펼쳐집니다.</p>
+<ul>
+<li><b>그림 + 한글 뜻</b></li>
+<li><b>소리 조각</b> — <code>fl<b style="color:#e2640f">ow</b>er</code>처럼 소리를 내는 글자를 색으로 표시하고, 그 소리를 mp3로 들려줍니다</li>
+<li><b>👬 같은 소리 듣기</b> — 같은 소리가 들어간 다른 단어를 이어서 읽어줍니다</li>
+<li>맨 위에서 <b>반복 횟수·간격·속도</b>를 조절합니다. 처음에는 "느리게"가 좋습니다</li>
+</ul>
+<div class="box note">
+<p><b>듣기를 누르면 다른 단어의 뜻·그림이 잠깁니다.</b> 지금 듣는 단어에만 집중하게 하려는 의도입니다.</p>
+</div>
+
+<h4>🏅 메달은 언제 붙나</h4>
+<p><b>세트 학습을 끝까지 하고, 이어서 나오는 게임까지 깼을 때만</b> 붙습니다.</p>
+<ul>
+<li>단어 학습 아래의 <b>🎮 도전!</b> 버튼으로 게임을 깨도 메달은 없습니다 — 그건 재미용입니다</li>
+<li>게임에서 <b>"나중에 할래요"</b>를 누르면 학습은 완료되지만 메달은 없습니다</li>
+<li>메달은 Lesson 버튼에 표시되고, 여러 번 깨면 누적 횟수가 쌓입니다</li>
+</ul>
+
+<h4>중간에 나갔을 때</h4>
+<p>세트 학습은 <b>어디까지 했는지 저장</b>됩니다. 다시 들어가면 <b>▶ 이어서 하기</b>가 나옵니다.
+하루가 지나면 처음부터 다시 합니다. 이 진도는 계정에 저장되니 다른 기기에서도 이어집니다.</p>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-phonics">
+<h2>파닉스(소리) 가르치기</h2>
+
+<p>단어학습이 "이 단어를 안다"를 목표로 한다면, 파닉스는 <b>"처음 보는 단어도 읽어낸다"</b>를 목표로 합니다.
+헤더의 <b>🔤 파닉스</b>에서 들어갑니다. Lesson 선택과 무관하게 언제든 됩니다.</p>
+
+<h3>소리 지도 — 7단계 54개 소리</h3>
+<p>단계를 누르면 펼쳐지고, 소리 카드를 누르면 학습이 시작됩니다. <b>잠금은 없습니다.</b>
+순서대로 하는 게 좋지만 원하는 소리를 바로 골라도 됩니다.</p>
+
+<table>
+<tr><th>단계</th><th>내용</th><th>예</th></tr>
+<tr><td>1 🍎 짧은 모음</td><td>모음 하나가 내는 기본 소리</td><td>a(애) i(이) o(아) e(에) u(어)</td></tr>
+<tr><td>2 🔤 기본 자음</td><td>글자 하나하나의 소리</td><td>m s t p b n d …</td></tr>
+<tr><td>3 👬 두 글자 한 소리</td><td>두 글자가 붙어 새 소리</td><td>sh ch th ng qu wh</td></tr>
+<tr><td>4 ✨ 마법의 e</td><td>끝의 e가 앞 모음을 이름으로</td><td>cake kite rope</td></tr>
+<tr><td>5 🤝 모음 팀</td><td>모음 둘이 한 소리</td><td>ee/ea, ou/ow, oi/oy, oo</td></tr>
+<tr><td>6 🐕 r 모음</td><td>r이 앞 모음을 바꿈</td><td>ar or er air ear</td></tr>
+<tr><td>7 🤫 조용한 글자</td><td>소리 없는 글자, 변하는 소리</td><td>kn wr, 부드러운 c·g</td></tr>
+</table>
+
+<p>소리마다 <b>별 3개</b>까지 모읍니다. 정답률 90% 이상이면 3개, 70% 이상 2개, 40% 이상 1개입니다.
+맨 위 <b>▶️ 이어서 하기</b>를 누르면 아직 안 한 소리로 바로 갑니다.</p>
+
+<h3>한 소리 학습 — 네 단계</h3>
+
+<h4>① 소리 듣기</h4>
+<p>소리를 1.5초 간격으로 3번 들려줍니다. 입 모양 힌트와 함께
+<b>"혼자 낼 때와 단어 속에서 어떻게 다른지"</b>도 알려줍니다.</p>
+<div class="box tip">
+<p><b>l을 혼자 들으면 "울"처럼 들립니다.</b> 이건 녹음이 잘못된 게 아니라 영어 /l/의 성질입니다.
+뒤에 모음이 없으면 혀 뒤가 올라가면서 한국어 귀에 "우"로 들립니다(ball이 "보울"로 들리는 이유).
+단어에서는 <code>lamb → 래-</code>처럼 뒤 모음에 붙어 "ㄹ"이 됩니다. 앱이 이 설명을 화면에 띄워 줍니다.</p>
+</div>
+
+<h4>② 이어 읽기 (블렌딩)</h4>
+<p><b>파닉스의 핵심</b>입니다. 소리를 아는 것과 읽는 것은 다른데, 그 사이를 잇는 활동입니다.</p>
+<ul>
+<li>단어가 소리 조각 타일로 쪼개집니다 — <code>c · a · t</code></li>
+<li>▶️를 누르면 조각이 하나씩 소리 나고, <b>3번 반복하며 점점 빨라지다 한 단어로 합쳐집니다</b></li>
+<li>합쳐지면 <b>🎤 내가 읽어 볼래</b>로 아이가 직접 읽고 점수를 받습니다</li>
+<li>타일을 <b>직접 눌러</b> 그 조각만 따로 들을 수도 있습니다</li>
+</ul>
+<p>쪼개기는 글자 단위가 아니라 <b>소리 단위</b>입니다. <code>ship</code>은 <code>sh·i·p</code>, <code>chair</code>는 <code>ch·air</code>,
+<code>cake</code>는 <code>c·a·k·e</code>(마지막 e는 점선 회색 = 묵음)입니다.</p>
+
+<h4>③ 귀로 찾기</h4>
+<p>단어 세 개를 <b>글자를 가린 채</b> 소리로만 들려주고 그 소리가 든 것을 고릅니다.
+파닉스는 듣기가 먼저라서 넣은 단계입니다.</p>
+
+<h4>④ 눈으로 찾기</h4>
+<p>단어를 글자로 보여주고 그 소리를 내는 글자를 손가락으로 짚습니다. 소리와 글자를 연결하는 단계입니다.</p>
+
+<h3>조각마다 붙는 설명</h3>
+<p>배우는 소리가 <code>a</code>여도, <code>lamb</code>에는 "울"처럼 들리는 <code>l</code>과 소리 없는 <code>b</code>가 같이 나옵니다.
+아이가 막히지 않게 조각마다 짧은 설명을 붙였습니다.</p>
+<table>
+<tr><th>단어</th><th>붙는 설명</th></tr>
+<tr><td>lamb</td><td><b>b</b> — m 뒤의 b는 소리를 내지 않아요 (lamb, comb, thumb)</td></tr>
+<tr><td>ball</td><td><b>a</b> — l 앞의 a는 "애"가 아니라 "오-"로 나요 / <b>ll</b> — 글자는 둘, 소리는 하나</td></tr>
+<tr><td>book / moon</td><td><b>oo</b> — 짧은 "우" ↔ 긴 "우-" 대비</td></tr>
+<tr><td>this / thin</td><td><b>th</b> — 목이 울림 ↔ 바람 소리</td></tr>
+<tr><td>city</td><td><b>c</b> — e, i, y 앞이라 "크"가 아니라 "스"</td></tr>
+</table>
+<p>설명할 게 없는 규칙적인 단어(<code>cat</code>)에는 아무것도 안 뜹니다.</p>
+
+<h3>연습 단어 직접 넣기</h3>
+<p>소리 듣기 화면의 <b>➕ 단어 추가</b>를 누릅니다.</p>
+<ul>
+<li>등록해둔 단어와 기본 예시 중 <b>실제로 그 소리가 든 것만</b> 목록에 나옵니다</li>
+<li>입력창에 타이핑하면 목록이 좁혀지고, 없는 단어는 직접 넣습니다</li>
+<li>넣기 전에 <b>소리 조각 미리보기</b>를 보여줍니다 — <code>l · a · m · b</code></li>
+<li>넣을 수 없는 단어는 <b>이유를 알려줍니다</b></li>
+</ul>
+<p>추가한 단어는 <b>가장 먼저</b> 쓰입니다. 예시, 이어 읽기, 퀴즈 전부에 반영됩니다. 소리마다 30개까지.</p>
+
+<h3>규칙으로 읽히지 않는 단어</h3>
+<div class="box warn">
+<p><code>eye</code>를 규칙대로 읽으면 "이-에"가 되지만 실제로는 <b>"아이"</b>입니다.
+<code>one</code>, <code>two</code>, <code>said</code>, <code>come</code>, <code>love</code>, <code>friend</code>, <code>because</code>도 마찬가지입니다.</p>
+<p>이런 단어 약 200개를 <b>예외 단어로 등록해 파닉스 연습에서 뺐습니다.</b> 억지로 쪼개면 아이가 규칙 자체를 못 믿게 되니까요.
+대신 단어학습에서 만나면 <b>"💛 파닉스 규칙대로 읽히지 않아요. 통째로 기억해요"</b>라고 알려줍니다.</p>
+</div>
+
+<h4>얼마나 정확한가</h4>
+<p>영어 발음 사전(CMU, 12만 단어)과 실제로 대조해 측정했습니다.</p>
+<table>
+<tr><th>대상</th><th>정확도</th></tr>
+<tr><td><b>1음절 단어</b> — 파닉스로 읽을 단어</td><td><b>95%</b></td></tr>
+<tr><td>1~2음절 단어</td><td>78%</td></tr>
+<tr><td>자주 쓰는 단어 3000개 (어른 어휘 포함)</td><td>66%</td></tr>
+</table>
+<p>남은 오차는 대부분 <b>강세 없는 음절의 흐림 현상</b>입니다.
+<code>different</code>를 "디퍼런트"가 아니라 "디프런트"로 읽는 것 같은 건 글자가 아니라 강세가 정하기 때문에,
+어떤 규칙으로도 예측할 수 없습니다. 아이가 읽을 짧은 단어에서는 문제가 되지 않습니다.</p>
+<p>혹시 이상하게 쪼개지는 단어를 발견하면 <b>알려주세요.</b> 규칙을 고치거나 예외 목록에 넣으면 됩니다.</p>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-sentence">
+<h2>문장 가르치기</h2>
+
+<h3>문장 학습</h3>
+<p>오른쪽에서 Lesson을 고르고, <b>📄 문장 학습</b>과 <b>🎒 세트 학습</b>을 전환합니다.
+문장마다 버튼 네 개가 있습니다.</p>
+
+<table>
+<tr><th>버튼</th><th>하는 일</th></tr>
+<tr><td><b>💡</b></td><td>한글 뜻 보기·숨기기</td></tr>
+<tr><td><b>▶️</b></td><td>문장 읽어주기</td></tr>
+<tr><td><b>🔤 끊어읽기</b></td><td>가장 쓸모 있는 기능. 아래 설명</td></tr>
+<tr><td><b>🎤</b></td><td>발음 평가 — 단어별·소리별로 점수가 색으로 나옵니다</td></tr>
+</table>
+
+<h4>🔤 끊어읽기 팝업</h4>
+<ul>
+<li><b>드래그해서 일부만 재생</b> — 긴 문장에서 어려운 부분만 반복</li>
+<li>단어를 누르면 <b>음절로 갈라 보여줍니다</b>(발음 사전 기반) + 발음기호</li>
+<li>음절을 하나씩, 또는 이어서 들을 수 있습니다</li>
+</ul>
+
+<h4>문장 퀴즈</h4>
+<p>문장의 단어를 빈칸으로 만들고 아이가 채웁니다. 드래그하거나 눌러서 배치합니다.
+다 맞히면 불꽃놀이가 나오고 🏅이 붙습니다.</p>
+
+<h4>세트 학습</h4>
+<p>문장마다 <b>듣기 → 따라 말하기 → 읽기</b>로 진행하고 마지막에 게임입니다.
+따라 말하기는 <b>의미 덩어리로 끊어서</b> 나옵니다. 긴 문장을 한 번에 시키지 않습니다.</p>
+
+<h4>🎵 노래</h4>
+<p>Lesson에 유튜브 영상을 붙여 둘 수 있습니다. 자막 크기를 조절할 수 있고,
+YouTube 키가 있으면 앱 안에서 검색해 추가합니다.</p>
+
+<h3>문장 암기 — 흘려듣기</h3>
+<p>문장을 반복 재생하는 화면입니다. 속도·반복 횟수·간격을 조절합니다.</p>
+
+<div class="box tip">
+<p><b>🔊 잠금화면 재생</b> — 이게 핵심입니다. 고른 문장과 침묵 간격을 <b>하나의 음원으로 합쳐서</b> 재생하기 때문에,
+<b>화면을 꺼도 다른 앱을 써도 계속 나옵니다.</b> 잠금화면에서 멈춤·재생도 됩니다.</p>
+<p>문장 반복 1~10회, 전체 반복 1~10회 또는 무한으로 설정합니다. 차 안이나 잠자기 전에 틀어 놓기 좋습니다.</p>
+</div>
+
+<p>문장 암기는 <b>자체 관리 팝업</b>이 있습니다. Lesson을 만들고 문장과 뜻을 직접 넣거나,
+<b>{ } JSON으로 한번에 추가</b>로 AI에게 받은 결과를 붙여넣을 수 있습니다.</p>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-book">
+<h2>책 읽기</h2>
+
+<h3>읽기</h3>
+<p>서재에서 <b>레벨 1~5</b>로 걸러 고릅니다. 책을 열면 전체화면 리더가 됩니다.</p>
+<ul>
+<li>스와이프하거나 눌러서 페이지를 넘깁니다</li>
+<li><b>▶</b>로 문장을 읽어줍니다</li>
+<li><b>단어 하나만 눌러도 그 단어를 발음합니다</b> — 아이가 모르는 단어에서 막히지 않습니다</li>
+<li><b>한글</b> 버튼으로 번역을 보여줍니다</li>
+<li>마지막으로 읽은 페이지를 기억합니다</li>
+</ul>
+<p>책은 <b>모든 계정이 같은 서재를 공유</b>합니다.</p>
+
+<h3>새 책 만들어 등록하기</h3>
+<p>AI로 그림책을 만들어 넣는 구조입니다. <b>GitHub 토큰이 필요합니다.</b></p>
+
+<ol class="steps">
+<li><b>프롬프트 만들기</b> — <b>📖 스토리 생성</b> 탭에서 주제·레벨·페이지 수를 넣으면 프롬프트가 나옵니다. 복사해서 ChatGPT 같은 AI에 붙여넣습니다.</li>
+<li><b>텍스트 붙여넣기</b> — AI가 준 JSON을 앱에 붙여넣습니다. 제목·레벨·페이지가 자동으로 들어갑니다.</li>
+<li><b>그림 만들기</b> — <b>🎨 이미지 생성</b> 탭의 프롬프트로 그림을 만듭니다.</li>
+<li><b>그림 넣기</b> — 페이지 순서대로 이미지 파일을 고릅니다. <b>파일 순서가 페이지 순서</b>이니 파일 이름을 <code>p1, p2, …</code>로 맞춰 두면 편합니다.</li>
+<li><b>저장</b> — 그림을 가로 2048px로 줄여 GitHub 저장소에 올리고, 주소만 데이터베이스에 저장합니다.</li>
+</ol>
+
+<div class="box note">
+<p>프롬프트 골격을 직접 고쳐 저장할 수 있습니다. 원하는 문체나 그림 스타일이 있으면 바꿔 두세요.</p>
+</div>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-weak">
+<h2>아이가 어려워하는 것 찾기</h2>
+
+<p>아이가 헤맨 단어에 <b>⚠️</b>가 붙습니다. 부모가 따로 기록하지 않아도 앱이 알아서 모읍니다.</p>
+
+<h3>⚠️는 언제 붙고 언제 사라지나</h3>
+<table>
+<tr><th>붙는 조건</th><td>한 번이라도 헤맨 적이 있고, 그 뒤 <b>연속 3회 깔끔하게</b> 성공하지 못한 상태</td></tr>
+<tr><th>사라지는 조건</th><td><b>연속 3회 깔끔한 성공.</b> 중간에 한 번 헤매면 0으로 돌아갑니다</td></tr>
+</table>
+
+<p><b>"깔끔한 성공"의 기준</b>은 꽤 엄격합니다.</p>
+<ul>
+<li><b>활동</b> — 틀린 조합이 <b>0회</b>이고 <b>힌트도 안 쓴</b> 경우만</li>
+<li><b>말하기</b> — <b>첫 시도에 통과</b>한 경우만</li>
+</ul>
+<div class="box note">
+<p>말하기를 <b>실패하거나 건너뛴 것은 감점으로 쓰지 않습니다.</b>
+음성 인식이 아이 발음에 늘 정확하진 않으니, 기계 탓일 수 있는 걸로 아이를 깎지 않으려는 판단입니다.</p>
+<p>세트 학습 한 번에 활동+말하기로 최대 2회가 쌓이므로, ⚠️가 사라지려면 <b>적어도 두 번은 학습</b>해야 합니다.</p>
+</div>
+
+<h3>왜 어려웠는지 보기</h3>
+<p><b>⚠️를 누르면</b> 이유가 많이 걸린 순으로 나옵니다.</p>
+<ul>
+<li>글자를 여러 번 틀렸어요 / 힌트를 받고 맞혔어요</li>
+<li>말하기를 여러 번 다시 했어요 / 못 하고 넘어갔어요 / 발음 점수가 기준보다 낮았어요</li>
+<li>문장의 일부만 읽었어요</li>
+</ul>
+<p>여기서 <b>🔁 이 단어만 다시</b>로 바로 연습시킬 수 있습니다.</p>
+
+<h3>약점만 모아 다시 하기</h3>
+<ul>
+<li>단어 학습 맨 위 <b>⚠️ 어려워한 단어 N개만 다시 하기</b> — 이 Lesson의 ⚠️ 단어만 활동+말하기로</li>
+<li><b>📝 복습 퀴즈</b> — 10문제 중 <b>최대 6문제를 약점 단어로</b> 채웁니다. 나머지는 복습 주기가 된 단어</li>
+</ul>
+
+<h3>복습 주기</h3>
+<p>복습 퀴즈는 아무 단어나 뽑지 않습니다. <b>1일 · 3일 · 7일 · 14일 · 30일 전</b>에 배운 Lesson을 찾아 모읍니다.
+잊어버릴 만한 시점에 다시 만나게 하는 방식입니다.</p>
+<div class="box tip">
+<p>그래서 <b>Lesson 날짜를 실제 배운 날로 맞추는 게 중요합니다.</b> 날짜가 없으면 복습 대상에서 빠집니다.</p>
+</div>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-games">
+<h2>게임</h2>
+
+<p>게임은 <b>학습 마지막에 자동으로</b> 나옵니다. 두 종류 중 하나가 무작위로 골라집니다.</p>
+
+<table>
+<tr><th>게임</th><th>어떻게 하나</th></tr>
+<tr><td><b>🥷 단어 베기</b></td>
+    <td>과일 닌자처럼 아래서 튀어오르는 단어 중 <b>목표 단어를 스와이프로 벱니다.</b> 목표 5개.
+    하트를 다 쓰면 "듣고 충전"으로 다시 얻습니다. 3번 들으면 힌트 한 글자</td></tr>
+<tr><td><b>🎯 새총</b></td>
+    <td>왼쪽 새총을 당겨 <b>빈칸에 맞는 단어 과녁을 맞힙니다.</b> 한 판에 5라운드.
+    돌이 모자라면 듣고 충전. 새총 왼쪽으로 쏘면 무효</td></tr>
+</table>
+
+<p>학습 중간에 나오는 것들도 게임 형태입니다.</p>
+<ul>
+<li><b>🧩 글자 맞추기</b> — "활동" 단계에 나오는 것 중 하나. 글자 타일로 단어 완성. 오답 글자가 2개 섞여 있습니다. 단어를 3번 들으면 힌트가 1개 늘어납니다</li>
+<li><b>✏️ 따라쓰기</b> — 흐린 글자 위를 손으로 따라 그립니다. <b>글씨체를 보는 게 아니라 겹친 정도(55% 이상)</b>로 통과시켜서 아이 글씨에 관대합니다. 긴 단어는 전체화면으로 키울 수 있습니다</li>
+</ul>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-settings">
+<h2>설정 전체 항목</h2>
+
+<p>위에서 아래 순서입니다.</p>
+
+<table>
+<tr><th>항목</th><th>설명</th></tr>
+<tr><td>🔄 최신 버전으로 업데이트</td><td>새 버전이 나왔는데 화면이 그대로일 때 누릅니다. 캐시를 무시하고 강제로 새로 받습니다. 현재 버전(빌드 시각)도 함께 보입니다</td></tr>
+<tr><td><b>🎤 읽기 판정 방식</b></td>
+    <td><b>단어 판정</b> = 맞는 단어를 말하면 통과 / <b>발음 판정</b> = 점수로 통과.
+    <b>아이에게는 단어 판정을 권합니다.</b> 발음 판정은 통과가 어려워 흥미를 잃기 쉽습니다</td></tr>
+<tr><td>🎯 난이도</td><td>발음 판정일 때만 나옵니다. 쉬움 40 / 보통 60 / 어려움 75점</td></tr>
+<tr><td>📚 Lesson 정렬</td><td>이름순·날짜순 × 오름·내림. 학습 화면과 관리 화면에 함께 적용됩니다</td></tr>
+<tr><td>Azure Speech Key / Region / 음성</td><td>발음 읽어주기와 발음 평가. 음성 6종 — 아이에게는 <b>Ana</b></td></tr>
+<tr><td>🔑 Azure 음성 인증 &amp; 저장</td><td>실제로 소리를 만들어 보고 성공·실패를 알려줍니다. 키를 넣은 뒤 꼭 눌러 확인하세요</td></tr>
+<tr><td>📷 OCR Vision Key / Endpoint</td><td>사진에서 단어·문장 읽어오기</td></tr>
+<tr><td>🖼️ Pixabay Key</td><td><b>현재 쓰지 않습니다.</b> 그림은 ARASAAC에서 가져옵니다</td></tr>
+<tr><td>🐙 GitHub 토큰</td><td>책 등록용. <code>repo</code> 쓰기 권한이 필요합니다. 읽기만 되면 "⚠️ 읽기만 가능"으로 표시됩니다</td></tr>
+<tr><td>🎵 YouTube Key</td><td>노래 검색용</td></tr>
+<tr><td>🤖 Gemini Key</td><td>뜻 자동 채우기의 1순위. 아래에 오늘 사용량이 보입니다</td></tr>
+<tr><td>🇰🇷 Azure Translator Key</td><td>보조 번역 + 단어 뜻 후보 여러 개 확보</td></tr>
+<tr><td><b>서비스 상태</b></td>
+    <td>카드 두 개. <b>Speech(TTS)</b>는 이번 달 사용한 문자 수 / 10만자, <b>Vision(OCR)</b>은 호출 수 / 5천 건.
+    막대가 빨개지면 한도에 닿은 것입니다</td></tr>
+<tr><td>TTS 캐시</td><td>저장된 음성 개수. 캐시에 있으면 Azure를 호출하지 않아 한도를 아낍니다. 초기화 버튼 있음</td></tr>
+<tr><td><b>음원 모듈 초기화</b></td><td><b>소리가 갑자기 안 날 때 누르는 버튼.</b> 오디오를 다시 만듭니다</td></tr>
+<tr><td>🐞 진단 로그</td><td>앱이 갑자기 꺼졌을 때 원인 확인. 보기 / 복사 / 지우기</td></tr>
+<tr><td>🔤 파닉스 음원 등록</td><td>mp3 56개 등록. 한 번만 하면 됩니다. 현재 개수 확인 가능</td></tr>
+<tr><td>📢 패치 노트 다시 보기</td><td>"새로워진 점" 안내를 다시 띄웁니다</td></tr>
+<tr><td>🔤 번역 로그</td><td>AI 번역이 왜 실패했는지 최근 30건. <code>429</code>는 한도 초과입니다</td></tr>
+<tr><td class="req">계정 삭제하기</td><td>비밀번호 확인 후 <b>계정과 모든 학습 데이터를 영구 삭제</b>합니다. 되돌릴 수 없습니다</td></tr>
+<tr><td>홈 화면에 추가</td><td>PWA 설치</td></tr>
+</table>
+</section>
+
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-trouble">
+<h2>문제가 생겼을 때</h2>
+
+<table>
+<tr><th>증상</th><th>먼저 확인</th><th>해결</th></tr>
+<tr><td><b>소리가 안 난다</b></td>
+    <td>기기 음량, 무음 모드</td>
+    <td>설정 → <b>음원 모듈 초기화</b>. 그래도 안 되면 앱을 완전히 닫고 다시 엽니다</td></tr>
+<tr><td><b>파닉스에서만 소리가 안 난다</b></td>
+    <td>설정 → 파닉스 음원 <b>등록 개수가 56개</b>인지</td>
+    <td>모자라면 <code>phonics-cut</code> 폴더로 다시 등록</td></tr>
+<tr><td><b>영어 발음이 어색하다</b></td>
+    <td>설정 → 서비스 상태의 Speech가 <b>"활성"</b>인지</td>
+    <td>"미연결"이면 Azure 키를 다시 넣고 <b>🔑 인증 &amp; 저장</b>. 브라우저 기본 음성으로 나오던 상태입니다</td></tr>
+<tr><td><b>말하기가 인식이 안 돼 못 넘어간다</b></td>
+    <td>설정 → 읽기 판정 방식</td>
+    <td><b>단어 판정</b>으로 바꿉니다. 화면의 <b>다 말했어요</b> 버튼을 눌러야 채점됩니다(조용해도 안 끊깁니다). 안 되면 <b>다음</b>으로 넘어가도 감점되지 않습니다</td></tr>
+<tr><td><b>새 버전인데 화면이 그대로다</b></td>
+    <td>설정 아래 <b>현재 버전</b>의 시각</td>
+    <td>설정 → <b>🔄 최신 버전으로 업데이트</b>. 또는 <span class="kbd">Ctrl</span>+<span class="kbd">Shift</span>+<span class="kbd">R</span></td></tr>
+<tr><td><b>뜻 자동 채우기가 안 된다</b></td>
+    <td>설정 → 🔤 <b>번역 로그</b></td>
+    <td><code>429</code>면 한도 초과 — 내일 다시. 모델 오류면 <b>사용 가능 모델 확인</b>을 눌러 봅니다</td></tr>
+<tr><td><b>그림이 단어와 안 맞는다</b></td>
+    <td>—</td>
+    <td>단어 관리 → 그 단어의 <b>🖼️ 그림 고르기</b>에서 직접 선택</td></tr>
+<tr><td><b>책 등록이 안 된다</b></td>
+    <td>설정 → GitHub 토큰</td>
+    <td>"⚠️ 읽기만 가능"이면 <code>repo</code> 쓰기 권한이 있는 토큰으로 바꿉니다</td></tr>
+<tr><td><b>서버에 연결하지 못했다는 배너</b></td>
+    <td>인터넷 연결</td>
+    <td>기기에 저장된 내용으로 보고 있는 상태입니다. <b>이때 새로 등록한 건 저장되지 않을 수 있습니다.</b> 연결 후 <b>다시 시도</b></td></tr>
+<tr><td><b>앱이 갑자기 꺼졌다</b></td>
+    <td>설정 → 🐞 진단 로그</td>
+    <td>로그를 복사해 두면 원인을 찾을 수 있습니다</td></tr>
+</table>
+</section>
+
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-data">
+<h2>데이터가 어디에 저장되나</h2>
+
+<h3>계정에 저장 — 기기를 바꿔도 남습니다</h3>
+<ul>
+<li>단어·문장·암기 문장 데이터 (Lesson, 뜻, 지정한 그림)</li>
+<li><b>오답·약점 기록</b> (⚠️와 그 이유)</li>
+<li><b>파닉스 진도</b>(별)와 직접 넣은 연습 단어</li>
+<li><b>세트학습 이어서 하기</b> 진도</li>
+<li>메달, 책 읽던 페이지</li>
+<li>API 키들 (다른 기기에서 로그인하면 자동으로 채워집니다)</li>
+</ul>
+<div class="box note">
+<p>다른 기기에서 로그인하면 <b>서버 것과 기기 것을 합칩니다.</b> 별은 높은 쪽, 단어는 양쪽 전부를 남기므로
+어느 쪽 기록도 사라지지 않습니다.</p>
+</div>
+
+<h3>기기에만 저장 — 앱을 다시 설치하면 사라집니다</h3>
+<ul>
+<li>읽기 판정 방식, 합격 점수, Lesson 정렬, 글자 크기 같은 <b>화면 설정</b></li>
+<li>"패치노트 다시 보지 않기" 기록</li>
+<li>음성 캐시(다시 받으면 됩니다), 진단 로그</li>
+<li>로그인 저장한 아이디·비밀번호</li>
+</ul>
+<p>사라져도 학습 기록에는 영향이 없고, 설정만 다시 잡으면 됩니다.</p>
+
+<h3>책 그림</h3>
+<p>GitHub 저장소의 <code>book-images/</code>에 있습니다. 주소만 데이터베이스에 저장해서 용량을 아낍니다.</p>
+</section>
+
+<!-- ══════════════════════════════════════ -->
+<section id="s-appendix">
+<h2>부록 · 참고</h2>
+
+<h3>지금 쓰지 않는 것</h3>
+<p>코드에는 있지만 화면에서 닿을 수 없는 기능들입니다. 혹시 필요해지면 되살릴 수 있습니다.</p>
+<ul>
+<li><b>짝맞추기 게임</b>(단어↔그림 메모리), <b>알파벳 매칭 게임</b>(대문자↔소문자), <b>달리기 게임</b></li>
+<li>헤더의 전체화면 게임 버튼 — 게임은 학습 마지막에 나오도록 정리했습니다</li>
+<li><b>Pixabay 이미지</b> — ARASAAC로 바꿨습니다</li>
+</ul>
+
+<h3>아이에게 권하는 학습 순서</h3>
+<ol>
+<li><b>🔤 파닉스</b> 1단계(짧은 모음)와 2단계(기본 자음)를 먼저 — 소리의 기초</li>
+<li>같은 기간에 <b>🎒 세트 학습</b>으로 그날의 단어를 익힘</li>
+<li>다음 날 <b>🔁 오늘 복습</b>으로 확인</li>
+<li>일주일에 한두 번 <b>📝 복습 퀴즈</b> — 잊은 것을 걸러냄</li>
+<li>⚠️가 쌓이면 <b>어려워한 단어만 다시</b></li>
+<li>단어가 붙으면 <b>📝 문장 학습</b>, 재미로 <b>📚 책 읽기</b></li>
+<li>자기 전에는 <b>📖 문장 암기</b>의 잠금화면 재생</li>
+</ol>
+
+<h3>파닉스가 왜 4단계인가</h3>
+<p>체계적 파닉스 프로그램의 한 차시는 보통 이렇게 구성됩니다.
+지금 앱은 앞의 네 가지를 담고 있고, 뒤의 세 가지는 아직 없습니다.</p>
+<table>
+<tr><th>단계</th><th>앱</th></tr>
+<tr><td>소리 인식 — 글자 없이 소리만</td><td>✅ 귀로 찾기</td></tr>
+<tr><td>소리 도입 — 새 소리 + 입 모양</td><td>✅ 소리 듣기</td></tr>
+<tr><td><b>블렌딩</b> — 소리를 이어 단어로</td><td>✅ 이어 읽기</td></tr>
+<tr><td>글자 연결 — 소리를 내는 글자 짚기</td><td>✅ 눈으로 찾기</td></tr>
+<tr><td><b>단어 사슬</b> — cat→cot→cop→top</td><td>❌ 아직</td></tr>
+<tr><td><b>받아쓰기</b> — 듣고 글자로 쓰기</td><td>❌ 아직</td></tr>
+<tr><td><b>누적 복습</b> — 지난 소리 섞어 출제</td><td>❌ 아직</td></tr>
+</table>
+<p>남은 셋 중 <b>단어 사슬</b>과 <b>받아쓰기</b>가 효과가 큽니다. 필요해지면 붙일 수 있습니다.</p>
+</section>
+
+<p style="color:var(--sub);font-size:.84rem;text-align:center;margin-top:26px">
+펀펀영어 부모용 매뉴얼 · 2026년 9월 기준 · 기능이 바뀌면 다시 만들어 주세요
+</p>
+</main>
+</div>
+
+<script>
+(function(){
+  // 목차 자동 생성
+  var toc = document.getElementById('toc');
+  var secs = [].slice.call(document.querySelectorAll('main section'));
+  secs.forEach(function(s){
+    var h = s.querySelector('h2');
+    var li = document.createElement('li');
+    var a = document.createElement('a');
+    a.href = '#' + s.id;
+    a.textContent = h.textContent;
+    li.appendChild(a);
+    toc.appendChild(li);
+  });
+
+  // 찾기 — 해당 단어가 없는 항목은 감춤
+  var q = document.getElementById('q');
+  var info = document.getElementById('qinfo');
+  q.addEventListener('input', function(){
+    var v = q.value.trim().toLowerCase();
+    if (!v) {
+      secs.forEach(function(s){ s.classList.remove('hidden'); });
+      [].slice.call(toc.children).forEach(function(li){ li.classList.remove('hidden'); });
+      info.textContent = '';
+      return;
+    }
+    var hit = 0;
+    secs.forEach(function(s, i){
+      var match = s.textContent.toLowerCase().indexOf(v) !== -1;
+      s.classList.toggle('hidden', !match);
+      toc.children[i].classList.toggle('hidden', !match);
+      if (match) hit++;
+    });
+    info.textContent = hit ? (hit + '개 항목에서 찾음') : '찾는 내용이 없어요';
+  });
+})();
+</script>
+</body>
+</html>

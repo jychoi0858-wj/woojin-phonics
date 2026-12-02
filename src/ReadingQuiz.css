@@ -1,0 +1,353 @@
+/* ===== 지문 독해 퀴즈 (ReadingQuiz) — 기존 .wsc-embed / .wa-card 스타일 재활용 ===== */
+.rq-embed {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.rq-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+
+.rq-title-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rq-retry-badge {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #b26a00;
+  background: #fff3cd;
+  border: 1.5px solid #ffd27a;
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.rq-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.rq-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #dce3f0;
+  transition: transform 0.15s, background 0.15s;
+}
+.rq-dot.active {
+  background: #5b8def;
+  transform: scale(1.25);
+}
+.rq-dot.done {
+  background: #2e9e5b;
+}
+.rq-dot.missed {
+  background: #f5a623;
+}
+
+.rq-card {
+  max-width: 680px;
+  padding: 14px 12px;
+  text-align: left;
+}
+
+/* 질문 행 */
+.rq-q-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.rq-speak-btn {
+  flex-shrink: 0;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: none;
+  background: #5b8def;
+  color: #fff;
+  font-size: 1.45rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 0 #3b6fd4;
+  transition: transform 0.1s, background 0.15s;
+}
+.rq-speak-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #3b6fd4; }
+.rq-speak-btn.playing { background: #2b5cc4; }
+
+.rq-question {
+  font-family: var(--font-en);
+  font-size: clamp(1.25rem, 3vw, 1.7rem);
+  font-weight: 800;
+  color: #2b3a55;
+  line-height: 1.35;
+  word-break: keep-all;
+}
+
+/* 3지선다 보기 */
+.rq-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rq-choice {
+  display: flex;
+  align-items: stretch;
+  background: #fff;
+  border: 2px solid #d9e1f0;
+  border-radius: 16px;
+  overflow: hidden;
+  transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+.rq-choice:hover { border-color: #9ab9f5; }
+.rq-choice.correct {
+  background: #e6f7ec;
+  border-color: #2e9e5b;
+}
+.rq-choice.wrong {
+  background: #fdeaea;
+  border-color: #e05252;
+}
+.rq-choice.dim {
+  opacity: 0.48;
+}
+
+.rq-choice-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px 13px 16px;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  min-height: 54px;
+}
+.rq-choice-main:disabled { cursor: default; }
+
+.rq-choice-letter {
+  flex-shrink: 0;
+  font-family: var(--font-en);
+  font-size: 1.1rem;
+  font-weight: 800;
+  color: #5b8def;
+}
+.rq-choice.correct .rq-choice-letter { color: #1e8c4d; }
+.rq-choice.wrong .rq-choice-letter { color: #d14848; }
+
+.rq-choice-text {
+  font-family: var(--font-en);
+  font-size: clamp(1.05rem, 2.4vw, 1.3rem);
+  font-weight: 700;
+  color: #2b3a55;
+  line-height: 1.3;
+}
+
+.rq-choice-tts {
+  flex-shrink: 0;
+  width: 52px;
+  border: none;
+  border-left: 1.5px solid #edf1f8;
+  background: #f6f8fc;
+  font-size: 1.15rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.12s;
+}
+.rq-choice-tts:hover { background: #e1f0ff; }
+.rq-choice-tts.playing { background: #cde4ff; }
+
+/* T/F (O / X) 보기 */
+.rq-tf-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 6px 0;
+}
+
+.rq-tf-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 22px 14px;
+  border: 2.5px solid #d9e1f0;
+  border-radius: 18px;
+  background: #f9fbff;
+  cursor: pointer;
+  transition: transform 0.1s, border-color 0.15s, background 0.15s, opacity 0.15s;
+}
+.rq-tf-btn:hover:not(:disabled) { border-color: #5b8def; background: #eef4ff; }
+.rq-tf-btn:active:not(:disabled) { transform: scale(0.97); }
+.rq-tf-btn:disabled { cursor: default; }
+.rq-tf-btn.correct { background: #e6f7ec; border-color: #2e9e5b; }
+.rq-tf-btn.wrong { background: #fdeaea; border-color: #e05252; }
+.rq-tf-btn.dim { opacity: 0.45; }
+
+.rq-tf-icon { font-size: 2.2rem; line-height: 1; }
+.rq-tf-en {
+  font-family: var(--font-en);
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #2b3a55;
+}
+.rq-tf-ko {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #6b7285;
+}
+
+/* 하단 피드백 + 힌트 + 다음 버튼 */
+.rq-feedback {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rq-feedback.correct {
+  background: #eaf8ef;
+  border: 1.5px solid #a7dcc0;
+}
+.rq-feedback.wrong {
+  background: #fff6e6;
+  border: 1.5px solid #f3c98b;
+}
+
+.rq-fb-body {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rq-fb-title {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 1rem;
+  font-weight: 800;
+  color: #2b3a55;
+}
+.rq-feedback.correct .rq-fb-title { color: #1e8c4d; }
+.rq-feedback.wrong .rq-fb-title { color: #b26a00; }
+
+.rq-hint-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 10px;
+  border: 1.5px solid rgba(0, 0, 0, 0.08);
+  background: #fff;
+  cursor: pointer;
+  text-align: left;
+  align-self: flex-start;
+}
+.rq-hint-pill.playing { border-color: #5b8def; background: #eef5ff; }
+
+.rq-hint-text {
+  font-family: var(--font-en);
+  font-size: 1rem;
+  font-weight: 700;
+  color: #2b3a55;
+}
+.rq-hint-spk { font-size: 0.95rem; }
+
+.rq-next-btn {
+  flex-shrink: 0;
+  background: #5b8def;
+  color: #fff;
+  padding: 11px 22px;
+  font-size: 1.05rem;
+}
+.rq-feedback.correct .rq-next-btn { background: #27ae60; }
+
+/* ===== 문장 관리(SentenceDayCard) 내 독해 퀴즈 관리 영역 ===== */
+.rq-admin-box {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: #f5f8ff;
+  border: 1.5px solid #d8e4fb;
+  border-radius: 12px;
+}
+.rq-admin-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.rq-admin-label {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #2b5cc4;
+  margin-right: 4px;
+}
+.rq-admin-editor {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rq-admin-item {
+  background: #fff;
+  border: 1.5px solid #dce3f0;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rq-admin-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rq-admin-type {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: #5b8def;
+}
+.rq-admin-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1.5px solid #d5dae6;
+  border-radius: 8px;
+  font-family: var(--font-en);
+  font-size: 0.92rem;
+}
+.rq-admin-choice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rq-admin-footer {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}

@@ -5,6 +5,7 @@ import { addSpeechUsageFirestore } from './firebase';
 import { getCachedAudio, setCachedAudio, playCachedAudio, makeCacheKey, unlockAudio, stopCachedAudio } from './ttsCache';
 import SongModal from './SongModal';
 import SentenceSetCourse from './SentenceSetCourse';
+import ReadingQuiz from './ReadingQuiz';
 import SlingshotGame from './SlingshotGame';
 import SliceGame from './SliceGame';
 import { isSpeechMatch, matchedWords } from './speechMatch';
@@ -356,6 +357,7 @@ export default function SentenceLearning({
   const [showDetail, setShowDetail] = useState(false); // 끊어 읽기 팝업
   const [showSong, setShowSong] = useState(false); // 레슨 노래 팝업
   const [courseView, setCourseView] = useState(false); // 문장 세트학습 모드
+  const [showReadingQuiz, setShowReadingQuiz] = useState(false); // 독해 퀴즈 단독 실행
   const [showGame, setShowGame] = useState(false); // 단어 새총 게임
   const [showSlice, setShowSlice] = useState(false); // 문장 베기 게임
   const [rangeStart, setRangeStart] = useState(null); // 범위 선택 시작 인덱스
@@ -375,6 +377,7 @@ export default function SentenceLearning({
     if (showQuiz) { setShowQuiz(false); return true; }
     if (showAssessPopup) { closeAssessPopup(); return true; } // 마이크·인식도 함께 정리
     if (showDetail) { setShowDetail(false); return true; }
+    if (showReadingQuiz) { setShowReadingQuiz(false); return true; }
     if (courseView) { setCourseView(false); return true; }
     return false; // 문장학습 첫 화면 — App 쪽에서 처리
   });
@@ -438,6 +441,7 @@ export default function SentenceLearning({
     setSelectedWord(null);
     setSyllables([]);
     setCourseView(false);
+    setShowReadingQuiz(false);
   };
 
   // ─── 문장 선택 ───
@@ -1167,12 +1171,20 @@ export default function SentenceLearning({
           ))}
         </div>
 
-        {selectedDay && sentences.length > 0 && courseView ? (
+        {selectedDay && showReadingQuiz && selectedDay.readingQuiz && selectedDay.readingQuiz.length > 0 ? (
+          <ReadingQuiz
+            questions={selectedDay.readingQuiz}
+            speak={speak}
+            standalone
+            onClose={() => setShowReadingQuiz(false)}
+          />
+        ) : selectedDay && sentences.length > 0 && courseView ? (
           <SentenceSetCourse
             onSentenceResult={onSentenceResult}
             progressId={selectedDay ? `${currentKey}-${selectedDay.id || selectedDayIndex}` : ''}
             sentences={sentences}
             meanings={selectedDay ? (selectedDay.meanings || {}) : {}}
+            readingQuiz={selectedDay ? (selectedDay.readingQuiz || []) : []}
             speak={speak}
             azureKey={azureKey}
             azureRegion={azureRegion}
@@ -1723,13 +1735,22 @@ export default function SentenceLearning({
 
         {selectedDay && sentences.length > 0 && (
           <div className="sl-entry-btns">
-            <button className={`sl-entry-btn ${!courseView ? 'active' : ''}`} onClick={() => setCourseView(false)}>
+            <button className={`sl-entry-btn ${!courseView && !showReadingQuiz ? 'active' : ''}`} onClick={() => { setShowReadingQuiz(false); setCourseView(false); }}>
               📄 문장 학습
             </button>
-            <button className={`sl-entry-btn ${courseView ? 'active' : ''}`} onClick={() => setCourseView(true)}>
+            <button className={`sl-entry-btn ${courseView && !showReadingQuiz ? 'active' : ''}`} onClick={() => { setShowReadingQuiz(false); setCourseView(true); }}>
               🎒 세트 학습
             </button>
           </div>
+        )}
+
+        {selectedDay && selectedDay.readingQuiz && selectedDay.readingQuiz.length > 0 && (
+          <button
+            className={`sl-song-btn ${showReadingQuiz ? 'active' : ''}`}
+            onClick={() => { setCourseView(false); setShowReadingQuiz(v => !v); }}
+          >
+            📖 독해 퀴즈 ({selectedDay.readingQuiz.length})
+          </button>
         )}
 
         {selectedDay && (

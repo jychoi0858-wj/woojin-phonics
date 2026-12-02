@@ -8,7 +8,7 @@ import './WordActivities.css';
 // 단어 학습 (리스트형) — 등록 단어를 리스트로
 // 단어별: 그냥 듣기 / 파닉스 발음 / 읽기 평가, 상단에 반복·간격 설정
 // props: words[], playListen(word, mode, repeat, gapMs), speak(word), azureKey, azureRegion, onClose
-export default function WordList({ words = [], meanings = {}, wordStats = {}, allWords = [], getImage, playListen, speak, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak }) {
+export default function WordList({ words = [], meanings = {}, chunks = {}, wordStats = {}, allWords = [], getImage, playListen, speak, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak }) {
   const list = words.filter(Boolean);
   const [activeWord, setActiveWord] = useState(null);
   const [playing, setPlaying] = useState(null); // `${i}-${mode}` | null
@@ -87,6 +87,16 @@ export default function WordList({ words = [], meanings = {}, wordStats = {}, al
         if (phAbortRef.current) break;
         await new Promise(res => setTimeout(res, fi < friends.length - 1 ? 400 : 200));
       }
+    } catch (e) { /* ignore */ }
+    endRun(token);
+  };
+
+  // 지문 속 표현(Use in Passage) 재생
+  const playChunk = async (text, idx) => {
+    if (phBusyRef.current || playing || !speak || !text) return;
+    const token = beginRun(idx + '-chunk');
+    try {
+      await speak(text);
     } catch (e) { /* ignore */ }
     endRun(token);
   };
@@ -212,6 +222,26 @@ export default function WordList({ words = [], meanings = {}, wordStats = {}, al
                     )}
                     <div className="wlist-detail-col">
                       <div className="wlist-ko">{ko || <span className="wlist-ko-none">뜻이 등록되지 않았어요</span>}</div>
+                      {(() => {
+                        const ch = chunks[key];
+                        if (!ch || !ch.en) return null;
+                        const isPlayingChunk = playing === i + '-chunk';
+                        return (
+                          <div className="wlist-chunk">
+                            <span className="wlist-chunk-label">📖 지문 속 표현</span>
+                            <div className="wlist-chunk-row">
+                              <button
+                                className={`wlist-chunk-btn ${isPlayingChunk ? 'stop' : ''}`}
+                                onClick={() => isPlayingChunk ? stopSoundPiece() : playChunk(ch.en, i)}
+                                disabled={!!playing && !isPlayingChunk}
+                              >
+                                {isPlayingChunk ? '⏹️ 멈춤' : `🔊 ${ch.en}`}
+                              </button>
+                              {ch.ko && <span className="wlist-chunk-ko">{ch.ko}</span>}
+                            </div>
+                          </div>
+                        );
+                      })()}
                       {/* 소리 조각 — 파닉스 패턴 강조 + 같은 소리 친구 */}
                       {(() => {
                         // 규칙으로 읽히지 않는 단어 — 쪼개지 말고 통째로

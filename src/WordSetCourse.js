@@ -7,22 +7,23 @@ import { stopCachedAudio } from './ttsCache';
 import { saveSetProgress, loadSetProgress, clearSetProgress } from './setProgress';
 import './WordActivities.css';
 
-// 레슨 세트 코스 (인라인): 단어별 듣기 → 쓰기 → 퀴즈 → 말하기
+// 레슨 세트 코스 (인라인): 단어별 듣기 → 쓰기 → 활동 → 말하기
+//   '활동' 단계에는 글자 맞추기·듣고 고르기 등 여러 종류가 번갈아 나온다
 // props:
 //   words: string[]
 //   azureKey, azureRegion
-//   speak(word): 단어 한 번 TTS (퀴즈/쓰기 피드백)
+//   speak(word): 단어 한 번 TTS (활동/쓰기 피드백)
 //   playListen(word, mode): 듣기 단계 재생 (mode: 'word' | 'phonics') → Promise
 //   getImage(word): Promise<url>
 //   onClose(): 세트 종료
 const STAGE_DEFS = [
   { key: 'listen', label: '듣기', icon: '🔊' },
   { key: 'write', label: '쓰기', icon: '✏️' },
-  { key: 'quiz', label: '퀴즈', icon: '🧩' },
+  { key: 'quiz', label: '활동', icon: '🧩' },
   { key: 'speak', label: '말하기', icon: '🎤' },
 ];
 
-export default function WordSetCourse({ words = [], azureKey, azureRegion, speak, playListen, stop, getImage, onClose, onAllComplete, onWordResult, onStartGame, stages, title, subtitle, progressId }) {
+export default function WordSetCourse({ words = [], chunks = {}, azureKey, azureRegion, speak, playListen, stop, getImage, onClose, onAllComplete, onWordResult, onStartGame, stages, title, subtitle, progressId }) {
   const list = words.filter(Boolean);
   // 복습 모드 등에서 일부 단계만 사용 가능
   const STAGES = stages && stages.length ? STAGE_DEFS.filter(s => stages.includes(s.key)) : STAGE_DEFS;
@@ -37,6 +38,8 @@ export default function WordSetCourse({ words = [], azureKey, azureRegion, speak
   const [gameSkipped, setGameSkipped] = useState(false); // 게임을 나중에 하기로 함 (메달 없이 마무리)
 
   const word = list[wi] || '';
+  const wordKey = word.toLowerCase().trim();
+  const chunk = chunks[wordKey] && chunks[wordKey].en ? chunks[wordKey] : null;
   const stage = STAGES[stageIdx].key;
 
   // 진도 저장 (단어/단계가 바뀔 때마다)
@@ -105,7 +108,21 @@ export default function WordSetCourse({ words = [], azureKey, azureRegion, speak
     } catch (e) { /* ignore */ }
     setPlaying(false);
     if (abortRef.current) return; // 벗어났으면 자동 넘김 안 함
-    scheduleAdvance(1500); // 듣기 끝나면 자동으로 다음 단계
+    // 지문 속 표현이 있으면 아이가 눌러 들을 여유를 조금 더 둠
+    scheduleAdvance(chunk ? 3000 : 1500);
+  };
+
+  const doListenChunk = async () => {
+    if (playing || !chunk || !chunk.en || !speak) return;
+    cancelAdvance();
+    abortRef.current = false;
+    setPlaying(true);
+    try {
+      await speak(chunk.en);
+    } catch (e) { /* ignore */ }
+    setPlaying(false);
+    if (abortRef.current) return;
+    scheduleAdvance(1800);
   };
 
   // 시작 후 듣기 단계에 들어가면 자동 재생
@@ -138,7 +155,7 @@ export default function WordSetCourse({ words = [], azureKey, azureRegion, speak
       <div className="wsc-embed">
         <div className="wsc-finish">
           <div className="wsc-finish-title">{title || '🎒 세트 학습'}</div>
-          <div className="wsc-finish-sub">{subtitle || `${list.length}개 단어를 듣기 → 쓰기 → 퀴즈 → 말하기 순서로 배워요!`}</div>
+          <div className="wsc-finish-sub">{subtitle || `${list.length}개 단어를 듣기 → 쓰기 → 활동 → 말하기 순서로 배워요!`}</div>
           {saved && saved.idx < list.length ? (
             <>
               <div className="wsc-resume-note">지난번에 <b>{Math.min(saved.idx + 1, list.length)}번째 단어</b>까지 했어요.</div>
@@ -238,6 +255,15 @@ export default function WordSetCourse({ words = [], azureKey, azureRegion, speak
                 {playing ? '재생 중...' : '🔊 듣기'}
               </button>
             </div>
+            {chunk && (
+              <div className="wsc-chunk">
+                <span className="wsc-chunk-label">📖 지문 속 표현</span>
+                <button className="wsc-chunk-btn" onClick={doListenChunk} disabled={playing}>
+                  🔊 {chunk.en}
+                </button>
+                {chunk.ko && <div className="wsc-chunk-ko">{chunk.ko}</div>}
+              </div>
+            )}
             <div className="wsc-stage-hint">잘 듣고 따라 말해 보세요!</div>
           </div>
         )}

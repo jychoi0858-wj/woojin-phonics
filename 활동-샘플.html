@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>새 활동 샘플 — 펀펀영어 세트학습</title>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Nunito:wght@400;700;800;900&display=swap" rel="stylesheet">
+<style>
+/* ══════════════════════════════════════════════════════════════
+   아래 "앱 그대로" 블록은 WordActivities.css 값을 복사한 것.
+   세트학습 화면 틀(wsc-)과 활동 카드(wa-)를 실제와 같게 재현.
+   ══════════════════════════════════════════════════════════════ */
+:root{ --font-kr:'Jua',sans-serif; --font-en:'Nunito',sans-serif; }
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#f0f3f9;font-family:var(--font-kr);color:#2b3a55;-webkit-font-smoothing:antialiased}
+button{font-family:inherit}
+
+/* ── 앱 그대로: 세트학습 바깥 틀 ── */
+.wsc-embed{position:relative;width:100%;max-width:760px;margin:0 auto;background:#fff;
+  border-radius:20px;padding:18px 52px;font-family:var(--font-kr);
+  box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.wsc-progress{margin-bottom:14px}
+.wsc-word-count{text-align:center;font-size:.95rem;color:#888;margin-bottom:8px}
+.wsc-stages{display:flex;gap:6px;justify-content:center;margin-bottom:10px;flex-wrap:wrap}
+.wsc-stage{display:flex;align-items:center;gap:4px;padding:5px 12px;border-radius:999px;
+  background:#f1f3f8;color:#999;font-size:.9rem;font-weight:700}
+.wsc-stage.active{background:#5b8def;color:#fff}
+.wsc-stage.done{background:#d8f5e3;color:#2e9e5b}
+.wsc-stage-icon{font-size:1rem}
+.wsc-bar{height:8px;background:#eef1f8;border-radius:999px;overflow:hidden}
+.wsc-bar-fill{height:100%;background:#5b8def;transition:width .3s ease}
+.wsc-stage-body{min-height:200px}
+.wsc-stage-hint{font-size:.95rem;color:#777;margin-top:8px}
+.wsc-nav-side{position:absolute;top:50%;transform:translateY(-50%);width:40px;height:40px;
+  border-radius:50%;border:none;background:#5b8def;color:#fff;font-size:1.6rem;line-height:1;
+  cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 3px 8px rgba(0,0,0,.2);z-index:6}
+.wsc-prev{left:6px}
+.wsc-nav-side:active{transform:translateY(-50%) scale(.92)}
+
+/* ── 앱 그대로: 활동 카드 (흰 바탕 위 흰 블록 — 테두리·그림자 없음) ── */
+.wa-card{position:relative;width:100%;max-width:600px;margin:0 auto;background:#fff;
+  border-radius:18px;padding:18px;text-align:center;font-family:var(--font-kr);user-select:none}
+.wa-hint-ctrl{position:absolute;top:8px;right:8px;z-index:3;display:flex;gap:6px;align-items:center}
+.wa-hint-use,.wa-hint-earn{position:relative;border:2px solid #ffd27a;background:#fff8e8;
+  color:#b26a00;font-family:var(--font-kr);font-size:.82rem;font-weight:700;padding:6px 10px;
+  border-radius:999px;cursor:pointer;white-space:nowrap}
+.wa-hint-earn{border-color:#b9d4f5;background:#eef5ff;color:#1f6fd6}
+.wa-hint-use:active,.wa-hint-earn:active{transform:scale(.94)}
+.wa-hint-badge{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 4px;
+  border-radius:9px;background:#e53935;color:#fff;font-size:.72rem;font-weight:800;
+  line-height:18px;text-align:center}
+
+.wa-top{margin-bottom:14px}
+.wa-pic{width:clamp(150px,30vmin,240px);height:clamp(150px,30vmin,240px);border-radius:16px;
+  margin:0 auto 8px;display:block;background:#eef1f8}
+.wa-pic-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:6px;font-size:56px;color:#c3c8d4}
+.wa-pic-none{font-family:var(--font-kr);font-size:.85rem;font-weight:700;color:#9aa2b4}
+.wa-meaning{font-size:1.2rem;font-weight:700;color:#333}
+.wa-pronounce-word{font-size:clamp(1.5rem,4.5vmin,2.1rem);font-weight:700;font-family:var(--font-en);
+  color:#2b3a55;text-transform:lowercase;margin-bottom:14px}
+
+.wa-slots{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0}
+.wa-slot{min-width:46px;height:56px;padding:0 12px;border:none;border-bottom:4px solid #c7cddb;
+  background:#f6f8fc;border-radius:10px 10px 6px 6px;font-size:2rem;font-weight:700;
+  font-family:var(--font-en);color:#2b3a55;text-transform:lowercase;
+  display:flex;align-items:center;justify-content:center;transition:background .15s}
+.wa-solved .wa-slot{background:#d8f5e3;border-bottom-color:#2e9e5b;color:#2e9e5b}
+@keyframes wa-shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}
+  40%,80%{transform:translateX(8px)}}
+.wa-shake{animation:wa-shake .45s}
+
+.wa-tiles{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:6px 0 14px}
+.wa-tile{min-width:48px;height:48px;padding:0 16px;border:2px solid #5b8def;background:#fff;
+  border-radius:12px;font-size:1.6rem;font-weight:700;font-family:var(--font-en);color:#2b5cc4;
+  text-transform:lowercase;cursor:pointer;box-shadow:0 3px 0 #b9cdf5;transition:transform .1s}
+.wa-tile:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #b9cdf5}
+.wa-tile.used,.wa-tile:disabled{opacity:.25;cursor:default;box-shadow:none}
+.wa-tile.right{border-color:#2e9e5b;background:#d8f5e3;color:#2e9e5b;box-shadow:0 3px 0 #9fd9b6;opacity:1}
+.wa-tile.wrong{border-color:#e6a5a5;background:#fdeeee;color:#b23b3b;box-shadow:none}
+
+.wa-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.wa-btn{font-family:var(--font-kr);font-size:1rem;font-weight:700;padding:10px 16px;border:none;
+  border-radius:22px;cursor:pointer;transition:transform .1s,opacity .15s}
+.wa-btn:active{transform:scale(.96)}
+.wa-btn:disabled{opacity:.4;cursor:not-allowed}
+.wa-hint{background:#fff0c2;color:#9a6b00}
+.wa-reset{background:#eef1f8;color:#555}
+.wa-listen{background:#e1f0ff;color:#1f6fd6}
+.wa-success{margin-top:6px}
+.wa-success-word{font-size:2.4rem;font-weight:700;font-family:var(--font-en);color:#2e9e5b;
+  text-transform:lowercase}
+.wa-success-msg{font-size:1.2rem;font-weight:700;color:#2e9e5b;margin:6px 0 12px}
+
+/* ── 새 활동에서만 더한 것 (기존 타일 언어를 그대로 늘린 것) ── */
+.wa-tile.pick{min-width:132px}                     /* 단어 보기 타일 */
+.wa-tile.pick.ko{font-family:var(--font-kr);font-size:1.1rem;text-transform:none;font-weight:700}
+.wa-pic-listen{background:#e1f0ff;color:#1f6fd6;cursor:pointer;border:none;
+  font-family:var(--font-kr)}
+.wa-pic-listen .wa-pic-none{color:#5b9bdc}
+.wa-pic-listen:active{transform:scale(.97)}
+
+.wa-slot.chunk{color:#e2640f;background:#fff6e8;border-bottom-color:#ffc98a;font-size:1.8rem}
+.wa-slot.chunk.plain{color:#2b3a55;background:#f6f8fc;border-bottom-color:#c7cddb}
+.wa-slot.chunk.blank{color:#d8b183;background:#fff8ee;border-bottom-style:dashed}
+.rail{position:relative;height:68px;margin:6px 0 14px;overflow:hidden;background:#fbfcff;
+  border:2px dashed #dfe5f0;border-radius:14px}
+.rail::before,.rail::after{content:'';position:absolute;top:0;bottom:0;width:22px;z-index:2;
+  pointer-events:none}
+.rail::before{left:0;background:linear-gradient(90deg,#fbfcff,rgba(251,252,255,0))}
+.rail::after{right:0;background:linear-gradient(270deg,#fbfcff,rgba(251,252,255,0))}
+.cand{position:absolute;top:8px;left:0;white-space:nowrap;will-change:transform;
+  min-width:48px;height:48px;padding:0 16px;border:2px solid #ffb74d;background:#fff;
+  border-radius:12px;font-size:1.6rem;font-weight:700;font-family:var(--font-en);color:#e2640f;
+  text-transform:lowercase;cursor:pointer;box-shadow:0 3px 0 #f5d3a2}
+.cand.tap{filter:brightness(.94)}
+.cand.miss{opacity:.25;box-shadow:none;cursor:default;border-style:dotted}
+.cand.hit{border-color:#2e9e5b;background:#d8f5e3;color:#2e9e5b;box-shadow:0 3px 0 #9fd9b6;opacity:1}
+.wa-speed{display:flex;gap:6px;justify-content:center;align-items:center;margin-bottom:6px}
+.wa-speed small{font-size:.8rem;color:#999;margin-right:2px}
+.wa-speed button{border:none;background:#f1f3f8;color:#999;border-radius:999px;padding:5px 12px;
+  font-size:.82rem;font-weight:700;cursor:pointer}
+.wa-speed button.on{background:#fff0c2;color:#9a6b00}
+
+/* ── 샘플을 감싸는 틀 (앱에는 없음) ── */
+.sampbar{background:#fff;border-bottom:1px solid #e3e7f0;padding:11px 18px 13px}
+.sampbar h1{font-size:1rem;margin-bottom:2px}
+.sampbar p{font-size:.8rem;color:#8b93a5;margin-bottom:10px}
+.tabs{display:flex;gap:7px;flex-wrap:wrap}
+.tab{border:2px solid #e3e7f0;background:#fff;color:#8b93a5;border-radius:999px;padding:7px 14px;
+  font-size:.88rem;font-weight:700;cursor:pointer}
+.tab.on{border-color:#5b8def;background:#dbe7ff;color:#2b5cc4}
+main{padding:20px 14px 60px}
+.why{max-width:760px;margin:0 auto 14px;background:#fffaf0;border-left:4px solid #ffb74d;
+  border-radius:10px;padding:11px 15px;font-size:.85rem;line-height:1.65;color:#6b5733}
+.why b{color:#8a5a00}
+.why code{background:#fff;border-radius:4px;padding:0 5px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+
+<div class="sampbar">
+  <h1>새 활동 샘플 — 세트학습 🧩 활동 자리</h1>
+  <p>세트학습 화면 틀을 그대로 재현했습니다. 새 활동은 "활동" 단계에 번갈아 나옵니다.</p>
+  <div class="tabs">
+    <button class="tab on" data-t="listen">👂 듣고 고르기</button>
+    <button class="tab" data-t="mean">💡 뜻 고르기</button>
+    <button class="tab" data-t="chunk">🔤 빠진 조각 채우기</button>
+    <button class="tab" data-t="now">🧩 지금 활동 (비교용)</button>
+  </div>
+</div>
+
+<main>
+
+<!-- ═══════════ 1. 듣고 고르기 ═══════════ -->
+<div id="p-listen">
+  <div class="why"><b>귀 훈련.</b> 오답을 <code>cat·cap·cut</code>처럼 비슷한 소리로 깔아
+    끝소리·모음 차이를 구별하게 합니다. 그림 자리를 눌러서 듣습니다.</div>
+  <div class="wsc-embed">
+    <div class="wsc-progress">
+      <div class="wsc-word-count">단어 3 / 8</div>
+      <div class="wsc-stages">
+        <div class="wsc-stage done"><span class="wsc-stage-icon">🔊</span>듣기</div>
+        <div class="wsc-stage done"><span class="wsc-stage-icon">✏️</span>쓰기</div>
+        <div class="wsc-stage active"><span class="wsc-stage-icon">🧩</span>활동</div>
+        <div class="wsc-stage"><span class="wsc-stage-icon">🎤</span>말하기</div>
+      </div>
+      <div class="wsc-bar"><div class="wsc-bar-fill" style="width:34%"></div></div>
+    </div>
+    <div class="wsc-stage-body">
+      <div class="wa-card" id="L-card">
+        <div class="wa-hint-ctrl">
+          <button class="wa-hint-earn" onclick="say(L.a[L.i].w)">🔊 한 번 더</button>
+        </div>
+        <div id="L-body">
+          <div class="wa-top">
+            <button class="wa-pic wa-pic-empty wa-pic-listen" onclick="say(L.a[L.i].w)">
+              🔊<span class="wa-pic-none">눌러서 들어요</span>
+            </button>
+          </div>
+          <div class="wa-tiles" id="L-opts"></div>
+          <div class="wa-actions">
+            <button class="wa-btn wa-listen" onclick="say(L.a[L.i].w)">🔊 듣기</button>
+            <button class="wa-btn wa-reset" onclick="L.draw()">↺ 다시</button>
+          </div>
+          <div class="wsc-stage-hint">잘 듣고 맞는 단어를 고르세요</div>
+        </div>
+        <div class="wa-success hidden" id="L-ok">
+          <span class="wa-success-word" id="L-okw"></span>
+          <div class="wa-success-msg">⭐ 정답! 잘했어요!</div>
+          <div class="wa-actions">
+            <button class="wa-btn wa-listen" onclick="say(L.a[L.i].w)">🔊 다시 듣기</button>
+            <button class="wa-btn wa-reset" onclick="L.next()">다음 단어 →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="wsc-nav-side wsc-prev" title="이전">‹</button>
+  </div>
+</div>
+
+<!-- ═══════════ 2. 뜻 고르기 ═══════════ -->
+<div id="p-mean" class="hidden">
+  <div class="why"><b>의미 확인.</b> 등록된 한글 뜻만 쓰므로 그림처럼 어긋날 일이 없습니다.
+    <b>방향이 번갈아</b> 바뀝니다 — 영어→한글, 다음엔 한글→영어.
+    말하기 화면처럼 그림 없이 단어를 크게 보여 줍니다.</div>
+  <div class="wsc-embed">
+    <div class="wsc-progress">
+      <div class="wsc-word-count">단어 3 / 8</div>
+      <div class="wsc-stages">
+        <div class="wsc-stage done"><span class="wsc-stage-icon">🔊</span>듣기</div>
+        <div class="wsc-stage done"><span class="wsc-stage-icon">✏️</span>쓰기</div>
+        <div class="wsc-stage active"><span class="wsc-stage-icon">🧩</span>활동</div>
+        <div class="wsc-stage"><span class="wsc-stage-icon">🎤</span>말하기</div>
+      </div>
+      <div class="wsc-bar"><div class="wsc-bar-fill" style="width:34%"></div></div>
+    </div>
+    <div class="wsc-stage-body">
+      <div class="wa-card" id="M-card">
+        <div class="wa-hint-ctrl">
+          <button class="wa-hint-earn" id="M-say">🔊 듣기</button>
+        </div>
+        <div id="M-body">
+          <div class="wa-pronounce-word" id="M-word"></div>
+          <div class="wa-tiles" id="M-opts"></div>
+          <div class="wa-actions">
+            <button class="wa-btn wa-reset" onclick="M.draw()">↺ 다시</button>
+          </div>
+          <div class="wsc-stage-hint" id="M-hint"></div>
+        </div>
+        <div class="wa-success hidden" id="M-ok">
+          <span class="wa-success-word" id="M-okw"></span>
+          <div class="wa-success-msg" id="M-okm"></div>
+          <div class="wa-actions">
+            <button class="wa-btn wa-listen" onclick="say(M.a[M.i].w)">🔊 다시 듣기</button>
+            <button class="wa-btn wa-reset" onclick="M.next()">다음 단어 →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="wsc-nav-side wsc-prev" title="이전">‹</button>
+  </div>
+</div>
+
+<!-- ═══════════ 3. 빠진 조각 채우기 ═══════════ -->
+<div id="p-chunk" class="hidden">
+  <div class="why"><b>철자 + 파닉스.</b> 글자 하나가 아니라 <b>소리 조각을 통째로</b> 뺍니다.
+    <code>flower</code>에서 <code>o</code>가 아니라 <code>ow</code>를 빼야 "이 조각이 한 소리"라는 걸 익힙니다.
+    글자 칸은 기존 활동과 같은 모양이되, 조각 색은 파닉스 화면과 같은 주황입니다.</div>
+  <div class="wsc-embed">
+    <div class="wsc-progress">
+      <div class="wsc-word-count">단어 3 / 8</div>
+      <div class="wsc-stages">
+        <div class="wsc-stage done"><span class="wsc-stage-icon">🔊</span>듣기</div>
+        <div class="wsc-stage done"><span class="wsc-stage-icon">✏️</span>쓰기</div>
+        <div class="wsc-stage active"><span class="wsc-stage-icon">🧩</span>활동</div>
+        <div class="wsc-stage"><span class="wsc-stage-icon">🎤</span>말하기</div>
+      </div>
+      <div class="wsc-bar"><div class="wsc-bar-fill" style="width:34%"></div></div>
+    </div>
+    <div class="wsc-stage-body">
+      <div class="wa-card" id="C-card">
+        <div class="wa-hint-ctrl">
+          <button class="wa-hint-earn" onclick="say(C.a[C.i].w)">🔊 단어 듣기</button>
+        </div>
+        <div id="C-body">
+          <div class="wa-meaning" id="C-ko"></div>
+          <div class="wa-slots" id="C-slots"></div>
+          <div class="wa-speed">
+            <small>흐르는 속도</small>
+            <button data-sp="30">느리게</button>
+            <button data-sp="52" class="on">보통</button>
+            <button data-sp="80">빠르게</button>
+          </div>
+          <div class="rail" id="C-rail"></div>
+          <div class="wsc-stage-hint">지나갈 때 눌러요. 놓쳐도 다시 돌아와요</div>
+        </div>
+        <div class="wa-success hidden" id="C-ok">
+          <span class="wa-success-word" id="C-okw"></span>
+          <div class="wa-success-msg">⭐ 정답! 잘했어요!</div>
+          <div class="wa-actions">
+            <button class="wa-btn wa-listen" onclick="say(C.a[C.i].w)">🔊 다시 듣기</button>
+            <button class="wa-btn wa-reset" onclick="C.next()">다음 단어 →</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <button class="wsc-nav-side wsc-prev" title="이전">‹</button>
+  </div>
+</div>
+
+<!-- ═══════════ 4. 지금 활동 (비교용) ═══════════ -->
+<div id="p-now" class="hidden">
+  <div class="why"><b>지금 쓰고 있는 글자 맞추기</b>입니다. 위 세 가지와 나란히 놓고
+    생김새가 어울리는지 비교해 보세요. (그림은 실제로는 ARASAAC에서 받아옵니다)</div>
+  <div class="wsc-embed">
+    <div class="wsc-progress">
+      <div class="wsc-word-count">단어 3 / 8</div>
+      <div class="wsc-stages">
+        <div class="wsc-stage done"><span class="wsc-stage-icon">🔊</span>듣기</div>
+        <div class="wsc-stage done"><span class="wsc-stage-icon">✏️</span>쓰기</div>
+        <div class="wsc-stage active"><span class="wsc-stage-icon">🧩</span>활동</div>
+        <div class="wsc-stage"><span class="wsc-stage-icon">🎤</span>말하기</div>
+      </div>
+      <div class="wsc-bar"><div class="wsc-bar-fill" style="width:34%"></div></div>
+    </div>
+    <div class="wsc-stage-body">
+      <div class="wa-card" id="N-card">
+        <div class="wa-hint-ctrl">
+          <button class="wa-hint-use">💡 Hint<span class="wa-hint-badge">1</span></button>
+          <button class="wa-hint-earn" onclick="say('flower')">🔊 힌트 얻기</button>
+        </div>
+        <div class="wa-top">
+          <div class="wa-pic wa-pic-empty">🖼️<span class="wa-pic-none">이미지를 찾을 수 없어요</span></div>
+          <div class="wa-meaning">꽃</div>
+        </div>
+        <div class="wa-slots" id="N-slots"></div>
+        <div class="wa-tiles" id="N-tiles"></div>
+        <div class="wa-actions">
+          <button class="wa-btn wa-reset" onclick="N.draw()">↺ 다시</button>
+          <button class="wa-btn wa-listen" onclick="say('flower')">🔊 듣기</button>
+        </div>
+      </div>
+    </div>
+    <button class="wsc-nav-side wsc-prev" title="이전">‹</button>
+  </div>
+</div>
+
+</main>
+
+<script>
+function say(w){try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(w);
+  u.lang='en-US';u.rate=.75;speechSynthesis.speak(u);}catch(e){}}
+var actx=null;
+function sfx(ok){try{
+  actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  var now=actx.currentTime,n=ok?[784,988,1319]:[311,233];
+  n.forEach(function(f,i){var o=actx.createOscillator(),g=actx.createGain();
+    o.type=ok?'sine':'triangle';o.frequency.value=f;var t=now+i*(ok?.085:.16);
+    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(ok?.2:.16,t+.02);
+    g.gain.exponentialRampToValueAtTime(.0001,t+(ok?.22:.28));
+    o.connect(g);g.connect(actx.destination);o.start(t);o.stop(t+.35);});
+}catch(e){}}
+function shuffle(a){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.random()*(i+1)|0;
+  var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function shake(el){el.classList.add('wa-shake');setTimeout(function(){el.classList.remove('wa-shake')},500);}
+
+document.querySelectorAll('.tab').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on');
+    ['listen','mean','chunk','now'].forEach(function(t){
+      document.getElementById('p-'+t).classList.toggle('hidden',t!==b.dataset.t);
+    });
+    speechSynthesis.cancel();
+  };
+});
+
+/* ── 1. 듣고 고르기 ── */
+var L={i:0,done:false,
+  a:[{w:'cat',o:['cat','cap','cut','can']},
+     {w:'ship',o:['ship','shop','chip','sheep']},
+     {w:'book',o:['book','boot','back','bank']},
+     {w:'rain',o:['rain','ran','rail','train']}],
+  draw:function(){
+    var q=this.a[this.i],self=this;this.done=false;
+    document.getElementById('L-body').classList.remove('hidden');
+    document.getElementById('L-ok').classList.add('hidden');
+    document.getElementById('L-opts').innerHTML=shuffle(q.o).map(function(w){
+      return '<button class="wa-tile pick" data-w="'+w+'">'+w+'</button>';}).join('');
+    document.querySelectorAll('#L-opts .wa-tile').forEach(function(b){
+      b.onclick=function(){
+        if(self.done)return;
+        var ok=b.dataset.w===q.w;sfx(ok);
+        if(ok){self.done=true;
+          document.querySelectorAll('#L-opts .wa-tile').forEach(function(x){x.disabled=true});
+          b.classList.add('right');
+          setTimeout(function(){
+            document.getElementById('L-body').classList.add('hidden');
+            document.getElementById('L-okw').textContent=q.w;
+            document.getElementById('L-ok').classList.remove('hidden');},550);
+        }else{b.classList.add('wrong');b.disabled=true;shake(document.getElementById('L-card'));}
+      };});
+    setTimeout(function(){say(q.w)},280);
+  },
+  next:function(){this.i=(this.i+1)%this.a.length;this.draw();}};
+
+/* ── 2. 뜻 고르기 ── */
+var M={i:0,done:false,
+  a:[{w:'flower',k:'꽃'},{w:'jump',k:'뛰다'},{w:'book',k:'책'},
+     {w:'star',k:'별'},{w:'rain',k:'비'},{w:'cake',k:'케이크'}],
+  draw:function(){
+    var q=this.a[this.i],self=this,e2k=this.i%2===0;this.done=false;
+    document.getElementById('M-body').classList.remove('hidden');
+    document.getElementById('M-ok').classList.add('hidden');
+    var w=document.getElementById('M-word');
+    w.textContent=e2k?q.w:q.k;
+    w.style.fontFamily=e2k?'var(--font-en)':'var(--font-kr)';
+    w.style.textTransform=e2k?'lowercase':'none';
+    document.getElementById('M-hint').textContent=e2k?'무슨 뜻일까요?':'어떤 단어일까요?';
+    document.getElementById('M-say').onclick=function(){say(q.w)};
+    var opts=shuffle([q].concat(shuffle(this.a.filter(function(x){return x.w!==q.w})).slice(0,3)));
+    document.getElementById('M-opts').innerHTML=opts.map(function(x){
+      return '<button class="wa-tile pick'+(e2k?' ko':'')+'" data-w="'+x.w+'">'+(e2k?x.k:x.w)+'</button>';
+    }).join('');
+    document.querySelectorAll('#M-opts .wa-tile').forEach(function(b){
+      b.onclick=function(){
+        if(self.done)return;
+        var ok=b.dataset.w===q.w;sfx(ok);
+        if(ok){self.done=true;
+          document.querySelectorAll('#M-opts .wa-tile').forEach(function(x){x.disabled=true});
+          b.classList.add('right');say(q.w);
+          setTimeout(function(){
+            document.getElementById('M-body').classList.add('hidden');
+            document.getElementById('M-okw').textContent=q.w;
+            document.getElementById('M-okm').textContent='⭐ '+q.w+' = '+q.k;
+            document.getElementById('M-ok').classList.remove('hidden');},650);
+        }else{b.classList.add('wrong');b.disabled=true;shake(document.getElementById('M-card'));}
+      };});
+  },
+  next:function(){this.i=(this.i+1)%this.a.length;this.draw();}};
+
+/* ── 3. 빠진 조각 채우기 ── */
+var C={i:0,done:false,speed:52,paused:false,t:0,raf:0,
+  a:[{w:'flower',c:['f','l','ow','er'],hide:2,cand:['ow','ou','oo','aw'],ko:'"아우" 소리가 빠졌어요'},
+     {w:'ship',  c:['sh','i','p'],     hide:0,cand:['sh','ch','th','s'], ko:'"쉬" 소리가 빠졌어요'},
+     {w:'cake',  c:['c','a','k','e'],  hide:1,cand:['a','e','ai','ay'],  ko:'"에이" 소리가 빠졌어요'},
+     {w:'star',  c:['s','t','ar'],     hide:2,cand:['ar','or','er','air'],ko:'"아r" 소리가 빠졌어요'}],
+  draw:function(){
+    var q=this.a[this.i],self=this;
+    this.done=false;this.paused=false;this.t=0;
+    document.getElementById('C-body').classList.remove('hidden');
+    document.getElementById('C-ok').classList.add('hidden');
+    document.getElementById('C-card').classList.remove('wa-solved');
+    document.getElementById('C-ko').textContent=q.ko;
+    document.getElementById('C-slots').innerHTML=q.c.map(function(c,i){
+      return i===q.hide?'<div class="wa-slot chunk blank" id="C-blank">?</div>'
+                       :'<div class="wa-slot chunk plain">'+c+'</div>';}).join('');
+    var rail=document.getElementById('C-rail');
+    rail.innerHTML=shuffle(q.cand).map(function(c){
+      return '<button class="cand" data-c="'+c+'">'+c+'</button>';}).join('');
+    rail.querySelectorAll('.cand').forEach(function(b){
+      b.addEventListener('pointerdown',function(){b.classList.add('tap')});
+      ['pointerup','pointerleave','pointercancel'].forEach(function(e){
+        b.addEventListener(e,function(){b.classList.remove('tap')})});
+      b.onclick=function(){
+        if(self.done||b.classList.contains('miss'))return;
+        var ok=b.dataset.c===q.c[q.hide],blank=document.getElementById('C-blank');
+        sfx(ok);
+        if(ok){self.done=true;self.paused=true;
+          b.classList.add('hit');
+          blank.textContent=b.dataset.c;blank.classList.remove('blank');
+          document.getElementById('C-card').classList.add('wa-solved');
+          setTimeout(function(){
+            document.getElementById('C-body').classList.add('hidden');
+            document.getElementById('C-okw').textContent=q.w;
+            document.getElementById('C-ok').classList.remove('hidden');say(q.w);},750);
+        }else{b.classList.add('miss');blank.textContent=b.dataset.c;
+          shake(document.getElementById('C-card'));
+          setTimeout(function(){if(!self.done){blank.textContent='?';}},700);}
+      };});
+    this.run();
+  },
+  run:function(){
+    var self=this,rail=document.getElementById('C-rail');
+    var els=[].slice.call(rail.querySelectorAll('.cand'));
+    if(!els.length)return;
+    var last=performance.now();
+    cancelAnimationFrame(this.raf);
+    function step(now){
+      var W=rail.clientWidth,span=W+170;
+      if(!self.paused)self.t+=(now-last)/1000;
+      last=now;
+      els.forEach(function(el,i){
+        el.style.transform='translateX('+((i*(span/els.length)+self.t*self.speed)%span-150)+'px)';});
+      self.raf=requestAnimationFrame(step);
+    }
+    this.raf=requestAnimationFrame(step);
+  },
+  next:function(){this.i=(this.i+1)%this.a.length;this.draw();}};
+document.querySelectorAll('.wa-speed button').forEach(function(b){
+  b.onclick=function(){
+    document.querySelectorAll('.wa-speed button').forEach(function(x){x.classList.remove('on')});
+    b.classList.add('on');C.speed=+b.dataset.sp;};});
+
+/* ── 4. 지금 활동 (비교용) ── */
+var N={w:'flower',
+  draw:function(){
+    var self=this,t=this.w.split('');
+    var extra=shuffle('bdgkmnpstz'.split('').filter(function(c){return t.indexOf(c)<0})).slice(0,2);
+    this.tiles=shuffle(t.concat(extra));this.used=this.tiles.map(function(){return false});
+    this.slots=t.map(function(){return null});this.render();
+  },
+  render:function(){
+    var self=this;
+    document.getElementById('N-slots').innerHTML=this.slots.map(function(c,i){
+      return '<div class="wa-slot" style="'+(c?'background:#dbe7ff;border-bottom-color:#5b8def':'')+
+             '" data-i="'+i+'">'+(c||'')+'</div>';}).join('');
+    document.getElementById('N-tiles').innerHTML=this.tiles.map(function(c,i){
+      return '<button class="wa-tile" data-i="'+i+'" '+(self.used[i]?'disabled':'')+'>'+c+'</button>';
+    }).join('');
+    document.querySelectorAll('#N-tiles .wa-tile').forEach(function(b){
+      b.onclick=function(){var k=self.slots.indexOf(null);if(k<0)return;
+        self.slots[k]=self.tiles[b.dataset.i];self.used[b.dataset.i]=true;self.render();
+        if(self.slots.indexOf(null)<0){
+          var ok=self.slots.join('')===self.w;sfx(ok);
+          if(!ok)shake(document.getElementById('N-card'));else say(self.w);}
+      };});
+    document.querySelectorAll('#N-slots .wa-slot').forEach(function(d){
+      d.onclick=function(){var i=+d.dataset.i,c=self.slots[i];if(!c)return;
+        for(var k=0;k<self.tiles.length;k++)if(self.used[k]&&self.tiles[k]===c){self.used[k]=false;break;}
+        self.slots[i]=null;self.render();};});
+  }};
+
+L.draw();M.draw();C.draw();N.draw();
+</script>
+</body>
+</html>

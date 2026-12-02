@@ -4,6 +4,7 @@ import { stopCachedAudio } from './ttsCache';
 import './WordActivities.css';
 import { saveSetProgress, loadSetProgress, clearSetProgress } from './setProgress';
 import FireworksCelebration from './FireworksCelebration';
+import ReadingQuiz from './ReadingQuiz';
 
 // 문장 세트학습 (커리큘럼): 문장별 듣기 → 끊어읽기 → 읽기, 마지막에 퀴즈
 // props:
@@ -65,7 +66,7 @@ export function splitPhrases(sentence, maxLen = 4) {
   return merged.map(c => c.join(' '));
 }
 
-export default function SentenceSetCourse({ sentences = [], meanings = {}, speak, azureKey, azureRegion, onStartQuiz, onClose, progressId, onSentenceResult }) {
+export default function SentenceSetCourse({ sentences = [], meanings = {}, readingQuiz = [], speak, azureKey, azureRegion, onStartQuiz, onClose, progressId, onSentenceResult }) {
   const list = sentences.filter(Boolean);
   const [si, setSi] = useState(0);
   const [stageIdx, setStageIdx] = useState(0);
@@ -76,6 +77,8 @@ export default function SentenceSetCourse({ sentences = [], meanings = {}, speak
   // 중간에 나가도 이어서 할 수 있게 저장해둔 진도
   const [saved] = useState(() => loadSetProgress('sentence', progressId));
   const [gameSkipped, setGameSkipped] = useState(false); // 게임을 나중에 하기로 함 (메달 없이 마무리)
+  const hasReadingQuiz = Array.isArray(readingQuiz) && readingQuiz.length > 0;
+  const [readingDone, setReadingDone] = useState(false); // 독해 퀴즈 필수 완료 여부
 
   const sentence = list[si] || '';
   const stage = STAGES[stageIdx].key;
@@ -178,7 +181,7 @@ export default function SentenceSetCourse({ sentences = [], meanings = {}, speak
       <div className="wsc-embed">
         <div className="wsc-finish">
           <div className="wsc-finish-title">🎒 문장 세트 학습</div>
-          <div className="wsc-finish-sub">{list.length}개 문장을 듣기 → 따라 말하기 → 읽기 순서로 배우고, 마지막에 게임을 해요!</div>
+          <div className="wsc-finish-sub">{list.length}개 문장을 듣기 → 따라 말하기 → 읽기 순서로 배우고, {hasReadingQuiz ? '독해 퀴즈와 게임을 해요!' : '마지막에 게임을 해요!'}</div>
           {saved && saved.idx < list.length ? (
             <>
               <div className="wsc-resume-note">지난번에 <b>{Math.min(saved.idx + 1, list.length)}번째 문장</b>까지 했어요.</div>
@@ -204,6 +207,16 @@ export default function SentenceSetCourse({ sentences = [], meanings = {}, speak
   }
 
   if (readyForQuiz) {
+    // 독해 퀴즈가 등록된 레슨은 게임 전 필수 관문으로 실행
+    if (hasReadingQuiz && !readingDone) {
+      return (
+        <ReadingQuiz
+          questions={readingQuiz}
+          speak={speak}
+          onComplete={() => setReadingDone(true)}
+        />
+      );
+    }
     // 게임을 건너뛴 경우: 학습만 완료 (메달 없음)
     if (gameSkipped) {
       return (
@@ -216,7 +229,7 @@ export default function SentenceSetCourse({ sentences = [], meanings = {}, speak
             </div>
             <div className="wa-actions">
               <button className="wa-btn wa-hint" onClick={() => { setGameSkipped(false); onStartQuiz(); }}>🎮 게임 하기</button>
-              <button className="wa-btn wa-reset" onClick={() => { setGameSkipped(false); setReadyForQuiz(false); setSi(0); setStageIdx(0); }}>↺ 처음부터</button>
+              <button className="wa-btn wa-reset" onClick={() => { setGameSkipped(false); setReadingDone(false); setReadyForQuiz(false); setSi(0); setStageIdx(0); }}>↺ 처음부터</button>
               <button className="wa-btn wa-reset" onClick={onClose}>나가기</button>
             </div>
           </div>
@@ -230,7 +243,7 @@ export default function SentenceSetCourse({ sentences = [], meanings = {}, speak
           <div className="wsc-finish-sub">문장을 다 배웠어요. 게임까지 깨면 🏅 메달을 받아요!</div>
           <div className="wa-actions">
             <button className="wa-btn wa-hint" onClick={onStartQuiz}>🎮 게임 하기</button>
-            <button className="wa-btn wa-reset" onClick={() => { setReadyForQuiz(false); setSi(0); setStageIdx(0); }}>↺ 다시 학습</button>
+            <button className="wa-btn wa-reset" onClick={() => { setReadingDone(false); setReadyForQuiz(false); setSi(0); setStageIdx(0); }}>↺ 다시 학습</button>
           </div>
           <button className="wsc-skip-game" onClick={() => setGameSkipped(true)}>나중에 할래요</button>
         </div>
