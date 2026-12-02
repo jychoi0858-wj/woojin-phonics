@@ -1,12 +1,12 @@
 {
   "files": {
     "main.css": "/woojin-phonics/static/css/main.8e009bcf.css",
-    "main.js": "/woojin-phonics/static/js/main.e514a5af.js",
+    "main.js": "/woojin-phonics/static/js/main.e49981c5.js",
     "static/js/206.421ffdd7.chunk.js": "/woojin-phonics/static/js/206.421ffdd7.chunk.js",
     "index.html": "/woojin-phonics/index.html"
   },
   "entrypoints": [
     "static/css/main.8e009bcf.css",
-    "static/js/main.e514a5af.js"
+    "static/js/main.e49981c5.js"
   ]
 }
