@@ -872,18 +872,18 @@ async function geminiOcrWordsWithChunks(files) {
 
   const prompt = `You are extracting English vocabulary from textbook/worksheet photo(s) for a Korean 1st grader.
 Return ONLY a valid JSON array (no markdown fences, no commentary). Each object must have:
-- "word": the base English vocabulary word in lowercase (from the Word column or vocabulary list)
-- "meaning": concise Korean meaning of "word" suitable for a 1st grader (always provide this even if not printed on the page)
-- "chunkEn": the printed English phrase from "Use in Passage" / example phrase column if present on the page, otherwise ""
-- "chunkKo": the printed Korean translation of that phrase if present on the page (or concise natural Korean translation if chunkEn is present), otherwise ""
+- "word": the base English vocabulary word in lowercase ONLY (remove bracketed/parenthesized inflection forms like "[has]" in "have [has]" -> "have")
+- "meaning": concise Korean meaning of "word" suitable for a 1st grader (prefer the printed Korean meaning if present on the page; otherwise provide one)
+- "chunkEn": the printed English phrase from "Use in Passage" / example phrase column if present on any page, otherwise ""
+- "chunkKo": the printed Korean translation of that phrase if present on any page (or concise natural Korean translation if chunkEn is present), otherwise ""
 
 STRICT RULES:
-1. Ignore column headers ("Word", "Use in Passage", "Write the word twice", etc.), unit/lesson titles, page numbers, red grading marks, student handwriting, and faint bleed-through text from the back page.
-2. Preserve the top-to-bottom order from the image(s) and deduplicate identical words.
-3. If the photo is a plain word list without any "Use in Passage" / phrase column, set "chunkEn": "" and "chunkKo": "".
+1. Ignore column headers ("Check", "Word", "Meaning", "Use in Passage", "Write the word twice", etc.), checkmarks, unit/lesson titles, page numbers, red grading marks, student handwriting, and faint bleed-through text from the back page.
+2. When multiple photos contain both a vocabulary list and a "Use in Passage" page, MERGE identical words into a single object: keep the Korean meaning from the vocabulary list and attach "chunkEn" and "chunkKo" from the "Use in Passage" page.
+3. Preserve the top-to-bottom order from the image(s). If a word does not have a "Use in Passage" phrase on any page, set "chunkEn": "" and "chunkKo": "".
 
 Example:
-[{"word":"grape","meaning":"포도","chunkEn":"gets grapes","chunkKo":"포도를 가져온다"}]`;
+[{"word":"have","meaning":"가지고 있다","chunkEn":"have grapes","chunkKo":"포도를 가지고 있다"}]`;
 
   const out = await geminiCall([{ text: prompt }, ...imgParts], 4096, true);
   if (!out) {
@@ -897,18 +897,34 @@ Example:
     if (start < 0 || end <= start) throw new Error('JSON 배열 없음');
     const parsed = JSON.parse(sanitizeJsonSlice(jsonText.slice(start, end + 1)));
     if (!Array.isArray(parsed)) throw new Error('배열 아님');
-    const seen = new Set();
+    const byWord = new Map();
     const items = [];
     parsed.forEach(it => {
-      const w = String((it && it.word) || '').trim().toLowerCase();
-      if (!w || !/[a-z]/.test(w) || seen.has(w)) return;
-      seen.add(w);
-      items.push({
-        word: w,
-        meaning: tidyKo(String((it && it.meaning) || '').trim()),
-        chunkEn: String((it && it.chunkEn) || '').replace(/[\r\n\t]+/g, ' ').trim(),
-        chunkKo: tidyKo(String((it && it.chunkKo) || '').replace(/[\r\n\t]+/g, ' ').trim()),
-      });
+      // 대괄호/소괄호 변형 표기 제거 (예: "have [has]" → "have")
+      const w = String((it && it.word) || '')
+        .replace(/\s*[\[(][^\])]*[\])]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase();
+      if (!w || !/[a-z]/.test(w)) return;
+      const meaning = tidyKo(String((it && it.meaning) || '').trim());
+      const chunkEn = String((it && it.chunkEn) || '').replace(/[\r\n\t]+/g, ' ').trim();
+      const chunkKo = tidyKo(String((it && it.chunkKo) || '').replace(/[\r\n\t]+/g, ' ').trim());
+      if (byWord.has(w)) {
+        // 여러 장에 같은 단어가 나오면 버리지 않고 뜻·Use in Passage 병합
+        const prev = byWord.get(w);
+        if (!prev.meaning && meaning) prev.meaning = meaning;
+        if (chunkEn && !prev.chunkEn) {
+          prev.chunkEn = chunkEn;
+          if (chunkKo) prev.chunkKo = chunkKo;
+        } else if (!prev.chunkKo && chunkKo) {
+          prev.chunkKo = chunkKo;
+        }
+        return;
+      }
+      const entry = { word: w, meaning, chunkEn, chunkKo };
+      byWord.set(w, entry);
+      items.push(entry);
     });
     addTranslateLog({ kind: '사진OCR', count: files.length, ok: items.length, model: geminiModel || '?', error: '' });
     return items;
