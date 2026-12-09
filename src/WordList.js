@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { isWeakStat, reasonList } from './learningStats';
 import { findPattern, findSoundFriends, soundFile, isIrregular } from './phonics';
 import { playPhonicsSound, stopPhonicsSound } from './phonicsAudio';
@@ -22,6 +22,15 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
   const phAbortRef = useRef(false);
   const phRunRef = useRef(0);                   // 재생 회차 토큰 (겹침 방지)
   const [noSound, setNoSound] = useState('');   // 음원이 아직 없을 때 안내
+
+  // ─── 전체 자동 읽기 상태 ───
+  const [showAutoModal, setShowAutoModal] = useState(false);
+  const [autoGap, setAutoGap] = useState('2.5');         // 단어 간 간격(초)
+  const [autoIncludeMeaning, setAutoIncludeMeaning] = useState(true);
+  const [autoIncludeChunk, setAutoIncludeChunk] = useState(false);
+  const [autoIdx, setAutoIdx] = useState(-1);            // 현재 자동 읽기 중인 단어 인덱스
+  const itemRefs = useRef([]);
+  const autoTimerRef = useRef(null);
 
   // 재생 시작 — 토큰을 발급하고 버튼을 잠금
   const beginRun = (key) => {
@@ -114,10 +123,139 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
 
   const stopPlay = () => { if (stop) stop(); setPlaying(null); };
 
+  // 한국어 TTS (브라우저 내장 ko-KR 음성 — 무료·즉시 재생)
+  const speakKorean = (text) => new Promise((resolve) => {
+    const t = (text || '').trim();
+    if (!t || typeof window === 'undefined' || !window.speechSynthesis) { resolve(); return; }
+    try {
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(t);
+      utt.lang = 'ko-KR';
+      utt.rate = 0.95;
+      const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+      const koVoice = voices.find(v => (v.lang || '').toLowerCase().startsWith('ko'));
+      if (koVoice) utt.voice = koVoice;
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      utt.onend = finish;
+      utt.onerror = finish;
+      // 일부 모바일 브라우저에서 onend 미발생 대비 안전 타임아웃
+      setTimeout(finish, Math.max(2500, t.length * 320));
+      window.speechSynthesis.speak(utt);
+    } catch (e) {
+      resolve();
+    }
+  });
+
+  // 중단 가능한 대기 (멈춤 버튼 즉시 반응)
+  const waitMs = (ms) => new Promise((resolve) => {
+    if (ms <= 0 || phAbortRef.current) { resolve(); return; }
+    autoTimerRef.current = setTimeout(() => {
+      autoTimerRef.current = null;
+      resolve();
+    }, ms);
+  });
+
+  const stopAutoRead = () => {
+    if (autoTimerRef.current) {
+      clearTimeout(autoTimerRef.current);
+      autoTimerRef.current = null;
+    }
+    phRunRef.current++;
+    phAbortRef.current = true;
+    stopPhonicsSound();
+    if (stop) stop();
+    try { if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* */ }
+    phBusyRef.current = false;
+    setAutoIdx(-1);
+    setPlaying(null);
+  };
+
+  useEffect(() => () => stopAutoRead(), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 전체 자동 읽기 실행 (1번 ~ 마지막 단어)
+  const startAutoRead = async () => {
+    if (list.length === 0) return;
+    setShowAutoModal(false);
+    stopAutoRead();
+
+    const parsedGap = parseFloat(autoGap);
+    const wordGapMs = Math.max(300, Math.round((Number.isFinite(parsedGap) ? parsedGap : 2.5) * 1000));
+    const token = beginRun('auto-all');
+
+    try {
+      for (let idx = 0; idx < list.length; idx++) {
+        if (phAbortRef.current || phRunRef.current !== token) break;
+        const w = list[idx];
+        const key = (w || '').toLowerCase().trim();
+        const ko = meanings[key] || '';
+        const ch = chunks[key] || null;
+
+        setAutoIdx(idx);
+        const el = itemRefs.current[idx];
+        if (el && el.scrollIntoView) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+
+        // 1) 영어 단어 읽기 (상단 속도 설정 반영)
+        if (playListen) await playListen(w, 'word', 1, 0, speedRate);
+        else if (speak) await speak(w);
+        if (phAbortRef.current || phRunRef.current !== token) break;
+
+        // 2) 뜻 읽기 (체크 시)
+        if (autoIncludeMeaning && ko) {
+          await waitMs(400);
+          if (phAbortRef.current || phRunRef.current !== token) break;
+          await speakKorean(ko);
+          if (phAbortRef.current || phRunRef.current !== token) break;
+        }
+
+        // 3) 지문 속 표현 읽기 (체크 시 — 영어 표현 + 한글 뜻)
+        if (autoIncludeChunk && ch && ch.en) {
+          await waitMs(450);
+          if (phAbortRef.current || phRunRef.current !== token) break;
+          if (speak) await speak(ch.en);
+          if (phAbortRef.current || phRunRef.current !== token) break;
+          if (ch.ko) {
+            await waitMs(350);
+            if (phAbortRef.current || phRunRef.current !== token) break;
+            await speakKorean(ch.ko);
+            if (phAbortRef.current || phRunRef.current !== token) break;
+          }
+        }
+
+        // 다음 단어까지 간격 대기
+        if (idx < list.length - 1) {
+          await waitMs(wordGapMs);
+        }
+      }
+    } catch (e) { /* ignore */ }
+
+    if (phRunRef.current === token) {
+      setAutoIdx(-1);
+    }
+    endRun(token);
+  };
+
   return (
     <div className="wlist-embed">
       <div className="wlist-head">
         <span className="wlist-title">📖 단어 학습</span>
+        {list.length > 0 && (
+          playing === 'auto-all' ? (
+            <button className="wlist-auto-btn stop" onClick={stopAutoRead}>
+              ⏹️ 자동 읽기 멈춤 ({Math.max(1, autoIdx + 1)}/{list.length})
+            </button>
+          ) : (
+            <button
+              className="wlist-auto-btn"
+              onClick={() => setShowAutoModal(true)}
+              disabled={!!playing}
+            >
+              ▶️ 자동 읽기
+            </button>
+          )
+        )}
       </div>
 
       {/* 반복 / 간격 / 속도 설정 (라디오 통일) */}
@@ -168,8 +306,8 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
             const img = imgs[w];
             const open = openIdx === i;
             return (
-              <div className="wlist-block" key={i}>
-                <div className="wlist-item">
+              <div className="wlist-block" key={i} ref={el => { itemRefs.current[i] = el; }}>
+                <div className={`wlist-item ${autoIdx === i ? 'auto-active' : ''}`}>
                   <span className="wlist-num">{i + 1}</span>
                   {/* 단어를 눌러도 펼쳐짐 (먼저 떠올려 보고 확인) */}
                   <button className="wlist-word-btn"
@@ -344,6 +482,77 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
           <div className="wsc-modal">
             <button className="wsc-close" onClick={() => setActiveWord(null)}>✕</button>
             <PronunceCheck word={activeWord} azureKey={azureKey} azureRegion={azureRegion} speak={speak} />
+          </div>
+        </div>
+      )}
+
+      {/* 전체 자동 읽기 설정 모달 */}
+      {showAutoModal && (
+        <div className="wsc-overlay" onClick={(e) => { if (e.target === e.currentTarget) setShowAutoModal(false); }}>
+          <div className="wlist-auto-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="wlist-auto-title">▶️ 단어 자동 읽기</div>
+
+            <div className="wlist-auto-field">
+              <label className="wlist-auto-label">단어 간 간격 (초)</label>
+              <div className="wlist-auto-gap-row">
+                <input
+                  type="number"
+                  className="wlist-auto-gap-input"
+                  min="0.5"
+                  max="10"
+                  step="0.5"
+                  value={autoGap}
+                  onChange={(e) => setAutoGap(e.target.value)}
+                />
+                <span className="wlist-auto-unit">초</span>
+                <div className="wlist-auto-presets">
+                  {['1', '2', '2.5', '3'].map(v => (
+                    <button
+                      key={v}
+                      type="button"
+                      className={`wlist-auto-preset ${String(autoGap) === v ? 'active' : ''}`}
+                      onClick={() => setAutoGap(v)}
+                    >
+                      {v}초
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="wlist-auto-field">
+              <label className="wlist-auto-label">함께 읽어줄 항목 (선택)</label>
+              <div className="wlist-auto-checks">
+                <label className="wlist-auto-check">
+                  <input
+                    type="checkbox"
+                    checked={autoIncludeMeaning}
+                    onChange={(e) => setAutoIncludeMeaning(e.target.checked)}
+                  />
+                  <span>🇰🇷 뜻</span>
+                </label>
+                <label className="wlist-auto-check">
+                  <input
+                    type="checkbox"
+                    checked={autoIncludeChunk}
+                    onChange={(e) => setAutoIncludeChunk(e.target.checked)}
+                  />
+                  <span>📖 지문 속 표현</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="wlist-auto-preview">
+              순서: <b>영어 단어</b>
+              {autoIncludeMeaning && <> → <b>뜻</b></>}
+              {autoIncludeChunk && <> → <b>지문 속 표현</b></>}
+              {' '}→ ({autoGap || '2.5'}초 쉬고) → 다음 단어
+            </div>
+
+            <div className="wa-actions" style={{ marginTop: 14 }}>
+              <button className="wa-btn wa-reset" onClick={() => setShowAutoModal(false)}>취소</button>
+              <button className="wa-btn wa-listen" onClick={startAutoRead}>▶️ 시작</button>
+            </div>
           </div>
         </div>
       )}
