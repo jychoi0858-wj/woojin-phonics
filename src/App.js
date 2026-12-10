@@ -1206,6 +1206,8 @@ function App() {
 
   // 학습 상태
   const [selectedDayIndex, setSelectedDayIndex] = useState(-1);
+  const [wordListPlaying, setWordListPlaying] = useState(false); // 단어 리스트 듣기/자동읽기 진행 여부
+  const [lessonSwitchConfirm, setLessonSwitchConfirm] = useState(null); // { label, run } 재생 중 레슨 이동 확인 모달
   const [currentWordIndex, setCurrentWordIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -1447,8 +1449,21 @@ function App() {
   }, [memorizeData, firebaseReady]);
 
   // 년/월 변경 시 Day 선택 초기화
-  const handleYearChange = (y) => { setSelectedYear(y); setSelectedDayIndex(-1); };
-  const handleMonthChange = (m) => { setSelectedMonth(m); setSelectedDayIndex(-1); };
+  const requestLessonSwitch = (label, run) => {
+    if (!showWordAdmin && screen === 'learning' && learnView === 'list' && wordListPlaying) {
+      setLessonSwitchConfirm({ label, run });
+      return;
+    }
+    run();
+  };
+  const handleYearChange = (y) => {
+    if (y === selectedYear) return;
+    requestLessonSwitch(`${y}년`, () => { setSelectedYear(y); setSelectedDayIndex(-1); });
+  };
+  const handleMonthChange = (m) => {
+    if (m === selectedMonth) return;
+    requestLessonSwitch(`${m}월`, () => { setSelectedMonth(m); setSelectedDayIndex(-1); });
+  };
 
   // 데이터에 존재하는 년도 목록 (현재 년도 포함) (사용되지 않음)
   // eslint-disable-next-line no-unused-vars
@@ -2158,15 +2173,19 @@ function App() {
 
   // Day 선택 핸들러
   const handleDaySelect = (idx) => {
-    if (isPlaying) return;
-    setSelectedDayIndex(idx);
-    setCurrentWordIndex(0);
-    setDisplayWord('');
-    setImageUrl('');
-    setCurrentStep('');
-    setIsWaitingForSpeech(false);
-    setIsListening(false);
-    setSpeechFeedback('');
+    if (isPlaying || idx === selectedDayIndex) return;
+    const targetDay = (data[currentKey] || [])[idx];
+    const targetLabel = (targetDay && targetDay.name) ? targetDay.name : '다른 Lesson';
+    requestLessonSwitch(targetLabel, () => {
+      setSelectedDayIndex(idx);
+      setCurrentWordIndex(0);
+      setDisplayWord('');
+      setImageUrl('');
+      setCurrentStep('');
+      setIsWaitingForSpeech(false);
+      setIsListening(false);
+      setSpeechFeedback('');
+    });
   };
 
   // ─── PWA 앱 설치 ───
@@ -3126,6 +3145,7 @@ function App() {
                 meanings={selectedDay ? (selectedDay.meanings || {}) : {}}
                 chunks={selectedDay ? (selectedDay.chunks || {}) : {}}
                 speakKo={speakKoreanAzure}
+                onPlayingChange={setWordListPlaying}
                 wordStats={selectedDay ? (selectedDay.wordStats || {}) : {}}
                 allWords={flattenAllDays(data).flatMap(d => d.words || [])} /* 같은 소리 친구 찾기 */
                 getImage={getImageUrl}
@@ -4090,6 +4110,34 @@ function App() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===== 재생 중 Lesson 이동 확인 모달 ===== */}
+      {lessonSwitchConfirm && (
+        <div className="wsc-overlay" onClick={() => setLessonSwitchConfirm(null)}>
+          <div className="wlist-auto-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="wlist-auto-title">🔊 지금 재생 중이에요</div>
+            <div className="wlist-switch-msg">
+              듣기를 멈추고 <b>{lessonSwitchConfirm.label}</b> 화면으로 이동할까요?
+            </div>
+            <div className="wa-actions" style={{ marginTop: 16 }}>
+              <button className="wa-btn wa-reset" onClick={() => setLessonSwitchConfirm(null)}>
+                계속 듣기
+              </button>
+              <button
+                className="wa-btn wa-listen"
+                onClick={() => {
+                  const fn = lessonSwitchConfirm.run;
+                  setLessonSwitchConfirm(null);
+                  stopWordPlay();
+                  if (fn) fn();
+                }}
+              >
+                ⏹️ 멈추고 이동
+              </button>
             </div>
           </div>
         </div>

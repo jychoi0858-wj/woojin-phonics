@@ -1069,3 +1069,70 @@
   font-weight: 700;
   text-align: center;
 }
+
+
+/* ===== 자동 읽기 단계별 포커스 하이라이트 ===== */
+.wlist-word {
+  transition: background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease, padding 0.18s ease;
+  border-radius: 10px;
+}
+.wlist-word.auto-focus-word {
+  background: #dbeafe;
+  color: #1d4ed8;
+  padding: 2px 10px;
+  box-shadow: 0 0 0 2px #3b82f6;
+}
+
+.wlist-ko {
+  align-self: flex-start;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, padding 0.18s ease;
+}
+.wlist-ko.auto-focus-ko {
+  background: #dcfce7;
+  border-color: #22c55e;
+  color: #166534;
+  padding: 4px 12px;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+}
+
+.wlist-chunk {
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.wlist-chunk.auto-focus-chunk-box {
+  border-color: #60a5fa;
+  box-shadow: 0 2px 10px rgba(59, 130, 246, 0.12);
+}
+.wlist-chunk-btn.auto-focus-chunk-en,
+.wlist-chunk-btn.auto-focus-chunk-en:disabled {
+  opacity: 1;
+  background: #dbeafe;
+  border-color: #2563eb;
+  color: #1d4ed8;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.22);
+}
+
+.wlist-chunk-ko {
+  border-radius: 8px;
+  border: 2px solid transparent;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, padding 0.18s ease;
+}
+.wlist-chunk-ko.auto-focus-chunk-ko {
+  background: #fef3c7;
+  border-color: #f59e0b;
+  color: #92400e;
+  padding: 3px 10px;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2);
+}
+
+.wlist-switch-msg {
+  text-align: center;
+  font-size: 0.96rem;
+  color: #445066;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+.wlist-switch-msg b {
+  color: #1c55a8;
+}

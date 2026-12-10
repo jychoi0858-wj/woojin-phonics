@@ -8,7 +8,7 @@ import './WordActivities.css';
 // 단어 학습 (리스트형) — 등록 단어를 리스트로
 // 단어별: 그냥 듣기 / 파닉스 발음 / 읽기 평가, 상단에 반복·간격 설정
 // props: words[], playListen(word, mode, repeat, gapMs), speak(word), azureKey, azureRegion, onClose
-export default function WordList({ lessonKey = '', words = [], meanings = {}, chunks = {}, wordStats = {}, allWords = [], getImage, playListen, speak, speakKo, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak }) {
+export default function WordList({ lessonKey = '', words = [], meanings = {}, chunks = {}, wordStats = {}, allWords = [], getImage, playListen, speak, speakKo, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak, onPlayingChange }) {
   const list = words.filter(Boolean);
   const [activeWord, setActiveWord] = useState(null);
   const [playing, setPlaying] = useState(null); // `${i}-${mode}` | null
@@ -29,6 +29,7 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
   const [autoIncludeMeaning, setAutoIncludeMeaning] = useState(true);
   const [autoIncludeChunk, setAutoIncludeChunk] = useState(false);
   const [autoIdx, setAutoIdx] = useState(-1);            // 현재 자동 읽기 중인 단어 인덱스
+  const [autoStep, setAutoStep] = useState('');          // 현재 읽는 구간: '' | 'word' | 'meaning' | 'chunkEn' | 'chunkKo'
   const [autoPausedIdx, setAutoPausedIdx] = useState(-1); // 멈춘 위치 (이어서 시작용)
   const autoIdxRef = useRef(-1);
   const itemRefs = useRef([]);
@@ -177,11 +178,20 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
     phBusyRef.current = false;
     autoIdxRef.current = -1;
     setAutoIdx(-1);
+    setAutoStep('');
     setOpenIdx(-1); // 자동 닫힘
     setPlaying(null);
   };
 
-  useEffect(() => () => stopAutoRead(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // 재생 상태 변경 시 부모에 알림 (레슨 이동 확인 모달용)
+  useEffect(() => {
+    if (onPlayingChange) onPlayingChange(!!playing);
+  }, [playing, onPlayingChange]);
+
+  useEffect(() => () => {
+    stopAutoRead(false);
+    if (onPlayingChange) onPlayingChange(false);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 다른 Lesson으로 이동하면 자동 읽기 정지 및 이어하기 위치 초기화
   const wordsSig = list.join('|');
@@ -227,31 +237,40 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
         }
 
         // 1) 영어 단어 읽기 (상단 속도 설정 반영)
+        setAutoStep('word');
         if (playListen) await playListen(w, 'word', 1, 0, speedRate);
         else if (speak) await speak(w);
         if (phAbortRef.current || phRunRef.current !== token) break;
 
         // 2) 뜻 읽기 (체크 시)
         if (autoIncludeMeaning && ko) {
+          setAutoStep('');
           await waitMs(400);
           if (phAbortRef.current || phRunRef.current !== token) break;
+          setAutoStep('meaning');
           await speakKorean(ko);
           if (phAbortRef.current || phRunRef.current !== token) break;
         }
 
         // 3) 지문 속 표현 읽기 (체크 시 — 뜻 미체크면 영어 표현만 재생)
         if (autoIncludeChunk && ch && ch.en) {
+          setAutoStep('');
           await waitMs(450);
           if (phAbortRef.current || phRunRef.current !== token) break;
+          setAutoStep('chunkEn');
           if (speak) await speak(ch.en);
           if (phAbortRef.current || phRunRef.current !== token) break;
           if (autoIncludeMeaning && ch.ko) {
+            setAutoStep('');
             await waitMs(350);
             if (phAbortRef.current || phRunRef.current !== token) break;
+            setAutoStep('chunkKo');
             await speakKorean(ch.ko);
             if (phAbortRef.current || phRunRef.current !== token) break;
           }
         }
+
+        setAutoStep('');
 
         // 다음 단어까지 간격 대기
         if (idx < list.length - 1) {
@@ -265,6 +284,7 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
     if (phRunRef.current === token) {
       autoIdxRef.current = -1;
       setAutoIdx(-1);
+      setAutoStep('');
       setOpenIdx(-1); // 끝나면 자동 닫힘
       if (completedAll) setAutoPausedIdx(-1);
     }
@@ -348,7 +368,7 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
                     onClick={() => toggleOpen(i, w)}
                     disabled={!!playing && playing !== i + '-word'} /* 재생 중엔 그 단어만 열 수 있음 */
                     title="뜻과 그림 보기">
-                    <span className="wlist-word">{w}</span>
+                    <span className={`wlist-word ${autoIdx === i && autoStep === 'word' ? 'auto-focus-word' : ''}`}>{w}</span>
                     {/* 자주 헤맨 단어 표시 (연속 2회 맞히면 사라짐) */}
                     {(() => {
                       const st = wordStats[key];
@@ -393,23 +413,31 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
                       </div>
                     )}
                     <div className="wlist-detail-col">
-                      <div className="wlist-ko">{ko || <span className="wlist-ko-none">뜻이 등록되지 않았어요</span>}</div>
+                      <div className={`wlist-ko ${autoIdx === i && autoStep === 'meaning' ? 'auto-focus-ko' : ''}`}>
+                        {ko || <span className="wlist-ko-none">뜻이 등록되지 않았어요</span>}
+                      </div>
                       {(() => {
                         const ch = chunks[key];
                         if (!ch || !ch.en) return null;
                         const isPlayingChunk = playing === i + '-chunk';
+                        const focusChunkEn = autoIdx === i && autoStep === 'chunkEn';
+                        const focusChunkKo = autoIdx === i && autoStep === 'chunkKo';
                         return (
-                          <div className="wlist-chunk">
+                          <div className={`wlist-chunk ${focusChunkEn || focusChunkKo ? 'auto-focus-chunk-box' : ''}`}>
                             <span className="wlist-chunk-label">📖 지문 속 표현</span>
                             <div className="wlist-chunk-row">
                               <button
-                                className={`wlist-chunk-btn ${isPlayingChunk ? 'stop' : ''}`}
+                                className={`wlist-chunk-btn ${isPlayingChunk ? 'stop' : ''} ${focusChunkEn ? 'auto-focus-chunk-en' : ''}`}
                                 onClick={() => isPlayingChunk ? stopSoundPiece() : playChunk(ch.en, i)}
                                 disabled={!!playing && !isPlayingChunk}
                               >
                                 {isPlayingChunk ? '⏹️ 멈춤' : `🔊 ${ch.en}`}
                               </button>
-                              {ch.ko && <span className="wlist-chunk-ko">{ch.ko}</span>}
+                              {ch.ko && (
+                                <span className={`wlist-chunk-ko ${focusChunkKo ? 'auto-focus-chunk-ko' : ''}`}>
+                                  {ch.ko}
+                                </span>
+                              )}
                             </div>
                           </div>
                         );
