@@ -29,6 +29,8 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
   const [autoIncludeMeaning, setAutoIncludeMeaning] = useState(true);
   const [autoIncludeChunk, setAutoIncludeChunk] = useState(false);
   const [autoIdx, setAutoIdx] = useState(-1);            // 현재 자동 읽기 중인 단어 인덱스
+  const [autoPausedIdx, setAutoPausedIdx] = useState(-1); // 멈춘 위치 (이어서 시작용)
+  const autoIdxRef = useRef(-1);
   const itemRefs = useRef([]);
   const autoTimerRef = useRef(null);
 
@@ -156,10 +158,13 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
     }, ms);
   });
 
-  const stopAutoRead = () => {
+  const stopAutoRead = (keepResume = false) => {
     if (autoTimerRef.current) {
       clearTimeout(autoTimerRef.current);
       autoTimerRef.current = null;
+    }
+    if (keepResume && autoIdxRef.current >= 0) {
+      setAutoPausedIdx(autoIdxRef.current);
     }
     phRunRef.current++;
     phAbortRef.current = true;
@@ -167,34 +172,47 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
     if (stop) stop();
     try { if (typeof window !== 'undefined' && window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e) { /* */ }
     phBusyRef.current = false;
+    autoIdxRef.current = -1;
     setAutoIdx(-1);
+    setOpenIdx(-1); // 자동 닫힘
     setPlaying(null);
   };
 
-  useEffect(() => () => stopAutoRead(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => stopAutoRead(false), []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 전체 자동 읽기 실행 (1번 ~ 마지막 단어)
-  const startAutoRead = async () => {
+  // 전체 자동 읽기 실행 (startIdx ~ 마지막 단어)
+  const startAutoRead = async (startIdx = 0) => {
     if (list.length === 0) return;
+    const from = Math.max(0, Math.min(startIdx, list.length - 1));
     setShowAutoModal(false);
-    stopAutoRead();
+    stopAutoRead(false);
 
     const parsedGap = parseFloat(autoGap);
     const wordGapMs = Math.max(300, Math.round((Number.isFinite(parsedGap) ? parsedGap : 2.5) * 1000));
     const token = beginRun('auto-all');
+    let completedAll = false;
 
     try {
-      for (let idx = 0; idx < list.length; idx++) {
+      for (let idx = from; idx < list.length; idx++) {
         if (phAbortRef.current || phRunRef.current !== token) break;
         const w = list[idx];
         const key = (w || '').toLowerCase().trim();
         const ko = meanings[key] || '';
         const ch = chunks[key] || null;
 
+        autoIdxRef.current = idx;
         setAutoIdx(idx);
+        setOpenIdx(idx); // 포커스 단어 자동 펼침 (그림·뜻·지문 속 표현 함께 표시)
+        if (getImage && imgs[w] === undefined) {
+          Promise.resolve(getImage(w))
+            .then(url => setImgs(prev => (prev[w] !== undefined ? prev : { ...prev, [w]: url || '' })))
+            .catch(() => setImgs(prev => (prev[w] !== undefined ? prev : { ...prev, [w]: '' })));
+        }
         const el = itemRefs.current[idx];
         if (el && el.scrollIntoView) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          setTimeout(() => {
+            if (el && el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }, 60);
         }
 
         // 1) 영어 단어 읽기 (상단 속도 설정 반영)
@@ -210,13 +228,13 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
           if (phAbortRef.current || phRunRef.current !== token) break;
         }
 
-        // 3) 지문 속 표현 읽기 (체크 시 — 영어 표현 + 한글 뜻)
+        // 3) 지문 속 표현 읽기 (체크 시 — 뜻 미체크면 영어 표현만 재생)
         if (autoIncludeChunk && ch && ch.en) {
           await waitMs(450);
           if (phAbortRef.current || phRunRef.current !== token) break;
           if (speak) await speak(ch.en);
           if (phAbortRef.current || phRunRef.current !== token) break;
-          if (ch.ko) {
+          if (autoIncludeMeaning && ch.ko) {
             await waitMs(350);
             if (phAbortRef.current || phRunRef.current !== token) break;
             await speakKorean(ch.ko);
@@ -227,12 +245,17 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
         // 다음 단어까지 간격 대기
         if (idx < list.length - 1) {
           await waitMs(wordGapMs);
+        } else {
+          completedAll = true;
         }
       }
     } catch (e) { /* ignore */ }
 
     if (phRunRef.current === token) {
+      autoIdxRef.current = -1;
       setAutoIdx(-1);
+      setOpenIdx(-1); // 끝나면 자동 닫힘
+      if (completedAll) setAutoPausedIdx(-1);
     }
     endRun(token);
   };
@@ -243,7 +266,7 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
         <span className="wlist-title">📖 단어 학습</span>
         {list.length > 0 && (
           playing === 'auto-all' ? (
-            <button className="wlist-auto-btn stop" onClick={stopAutoRead}>
+            <button className="wlist-auto-btn stop" onClick={() => stopAutoRead(true)}>
               ⏹️ 자동 읽기 멈춤 ({Math.max(1, autoIdx + 1)}/{list.length})
             </button>
           ) : (
@@ -545,13 +568,26 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
             <div className="wlist-auto-preview">
               순서: <b>영어 단어</b>
               {autoIncludeMeaning && <> → <b>뜻</b></>}
-              {autoIncludeChunk && <> → <b>지문 속 표현</b></>}
+              {autoIncludeChunk && <> → <b>{autoIncludeMeaning ? '지문 속 표현(영+한)' : '지문 속 표현(영어만)'}</b></>}
               {' '}→ ({autoGap || '2.5'}초 쉬고) → 다음 단어
             </div>
 
+            {autoPausedIdx > 0 && autoPausedIdx < list.length && (
+              <div className="wlist-auto-resume-note">
+                지난번에 <b>{autoPausedIdx + 1}번 ({list[autoPausedIdx]})</b>에서 멈췄어요.
+              </div>
+            )}
+
             <div className="wa-actions" style={{ marginTop: 14 }}>
               <button className="wa-btn wa-reset" onClick={() => setShowAutoModal(false)}>취소</button>
-              <button className="wa-btn wa-listen" onClick={startAutoRead}>▶️ 시작</button>
+              {autoPausedIdx > 0 && autoPausedIdx < list.length ? (
+                <>
+                  <button className="wa-btn wa-reset" onClick={() => startAutoRead(0)}>↺ 처음부터</button>
+                  <button className="wa-btn wa-listen" onClick={() => startAutoRead(autoPausedIdx)}>▶️ 이어서 시작</button>
+                </>
+              ) : (
+                <button className="wa-btn wa-listen" onClick={() => startAutoRead(0)}>▶️ 시작</button>
+              )}
             </div>
           </div>
         </div>
