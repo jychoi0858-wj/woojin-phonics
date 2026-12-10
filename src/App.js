@@ -1647,6 +1647,68 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speakWord]);
 
+  // ─── 한국어 TTS (Azure ko-KR-SunHiNeural + 캐시, 미설정/실패 시 브라우저 ko-KR 폴백) ───
+  const speakKoreanAzure = useCallback((rawText, rate = 0.95) => {
+    const clean = String(rawText || '')
+      .replace(/\([^)]*\)/g, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/~+/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!clean) return Promise.resolve();
+
+    const fallbackBrowserKo = () => new Promise((resolve) => {
+      if (typeof window === 'undefined' || !window.speechSynthesis) { resolve(); return; }
+      try {
+        window.speechSynthesis.cancel();
+        const utt = new SpeechSynthesisUtterance(clean);
+        utt.lang = 'ko-KR';
+        utt.rate = rate;
+        const voices = window.speechSynthesis.getVoices ? window.speechSynthesis.getVoices() : [];
+        const koVoice = voices.find(v => (v.lang || '').toLowerCase().startsWith('ko'));
+        if (koVoice) utt.voice = koVoice;
+        let done = false;
+        const finish = () => { if (!done) { done = true; resolve(); } };
+        utt.onend = finish;
+        utt.onerror = finish;
+        setTimeout(finish, Math.max(2500, clean.length * 320));
+        window.speechSynthesis.speak(utt);
+      } catch (e) { resolve(); }
+    });
+
+    if (!(azureVerified && azureKey && azureRegion)) return fallbackBrowserKo();
+
+    return new Promise((resolve) => {
+      const koVoiceName = 'ko-KR-SunHiNeural';
+      const pct = Math.round((rate - 1) * 100);
+      const rateStr = (pct >= 0 ? '+' : '') + pct + '%';
+      const cacheKey = makeCacheKey(clean, koVoiceName, rateStr);
+      getCachedAudio(cacheKey).then(cached => {
+        if (cached) { playCachedAudio(cached).then(resolve); return; }
+        if (userUsage.speechChars >= TTS_LIMIT) { fallbackBrowserKo().then(resolve); return; }
+        addSpeechUsageFirestore(clean.length, currentUser?.uid);
+        const sc = speechsdk.SpeechConfig.fromSubscription(azureKey, azureRegion);
+        const synth = new speechsdk.SpeechSynthesizer(sc, null);
+        const safeXml = clean.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="ko-KR"><voice name="${koVoiceName}"><prosody rate="${rateStr}" pitch="+0%">${safeXml}</prosody></voice></speak>`;
+        synth.speakSsmlAsync(ssml, (result) => {
+          synth.close();
+          if (result.audioData && result.audioData.byteLength > 0) {
+            const arr = new Uint8Array(result.audioData);
+            setCachedAudio(cacheKey, arr);
+            playCachedAudio(arr).then(resolve);
+          } else {
+            fallbackBrowserKo().then(resolve);
+          }
+        }, () => {
+          synth.close();
+          fallbackBrowserKo().then(resolve);
+        });
+      }).catch(() => fallbackBrowserKo().then(resolve));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [azureVerified, azureKey, azureRegion, currentUser, userUsage]);
+
   // ─── 칭찬 즉시 재생: 메모리에 있으면 바로, 없으면 일반 경로 ───
   const speakPraiseFast = useCallback((text) => {
     const cacheKey = makeCacheKey(text, azureVoice, '+15%');
@@ -3059,9 +3121,11 @@ function App() {
               />
             ) : learnView === 'list' ? (
               <WordList
+                lessonKey={selectedDay ? `${currentKey}-${selectedDay.id || selectedDayIndex}` : ''}
                 words={selectedDay ? selectedDay.words : []}
                 meanings={selectedDay ? (selectedDay.meanings || {}) : {}}
                 chunks={selectedDay ? (selectedDay.chunks || {}) : {}}
+                speakKo={speakKoreanAzure}
                 wordStats={selectedDay ? (selectedDay.wordStats || {}) : {}}
                 allWords={flattenAllDays(data).flatMap(d => d.words || [])} /* 같은 소리 친구 찾기 */
                 getImage={getImageUrl}

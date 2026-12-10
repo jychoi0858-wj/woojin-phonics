@@ -8,7 +8,7 @@ import './WordActivities.css';
 // 단어 학습 (리스트형) — 등록 단어를 리스트로
 // 단어별: 그냥 듣기 / 파닉스 발음 / 읽기 평가, 상단에 반복·간격 설정
 // props: words[], playListen(word, mode, repeat, gapMs), speak(word), azureKey, azureRegion, onClose
-export default function WordList({ words = [], meanings = {}, chunks = {}, wordStats = {}, allWords = [], getImage, playListen, speak, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak }) {
+export default function WordList({ lessonKey = '', words = [], meanings = {}, chunks = {}, wordStats = {}, allWords = [], getImage, playListen, speak, speakKo, stop, azureKey, azureRegion, onClose, onOpenGame, onFixWeak }) {
   const list = words.filter(Boolean);
   const [activeWord, setActiveWord] = useState(null);
   const [playing, setPlaying] = useState(null); // `${i}-${mode}` | null
@@ -125,10 +125,12 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
 
   const stopPlay = () => { if (stop) stop(); setPlaying(null); };
 
-  // 한국어 TTS (브라우저 내장 ko-KR 음성 — 무료·즉시 재생)
-  const speakKorean = (text) => new Promise((resolve) => {
-    const t = (text || '').trim();
-    if (!t || typeof window === 'undefined' || !window.speechSynthesis) { resolve(); return; }
+  // 한국어 TTS (Azure ko-KR-SunHiNeural 우선, 미전달 시 브라우저 ko-KR 폴백)
+  const speakKorean = (text) => {
+    if (speakKo) return speakKo(text);
+    return new Promise((resolve) => {
+      const t = String(text || '').replace(/\([^)]*\)/g, '').replace(/\[[^\]]*\]/g, '').replace(/~+/g, '').replace(/\s+/g, ' ').trim();
+      if (!t || typeof window === 'undefined' || !window.speechSynthesis) { resolve(); return; }
     try {
       window.speechSynthesis.cancel();
       const utt = new SpeechSynthesisUtterance(t);
@@ -144,10 +146,11 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
       // 일부 모바일 브라우저에서 onend 미발생 대비 안전 타임아웃
       setTimeout(finish, Math.max(2500, t.length * 320));
       window.speechSynthesis.speak(utt);
-    } catch (e) {
-      resolve();
-    }
-  });
+      } catch (e) {
+        resolve();
+      }
+    });
+  };
 
   // 중단 가능한 대기 (멈춤 버튼 즉시 반응)
   const waitMs = (ms) => new Promise((resolve) => {
@@ -179,6 +182,14 @@ export default function WordList({ words = [], meanings = {}, chunks = {}, wordS
   };
 
   useEffect(() => () => stopAutoRead(false), []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 다른 Lesson으로 이동하면 자동 읽기 정지 및 이어하기 위치 초기화
+  const wordsSig = list.join('|');
+  useEffect(() => {
+    stopAutoRead(false);
+    setAutoPausedIdx(-1);
+    setShowAutoModal(false);
+  }, [lessonKey, wordsSig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 전체 자동 읽기 실행 (startIdx ~ 마지막 단어)
   const startAutoRead = async (startIdx = 0) => {
