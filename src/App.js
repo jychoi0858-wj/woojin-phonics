@@ -855,27 +855,75 @@ Rules:
   return raw;
 }
 
-// 무료 AI 그림 생성 (Pollinations AI flux 모델, ARASAAC 픽토그램 화풍 → 280px WebP/JPEG 압축)
+// Gemini 이미지 생성 모델 후보 (성공한 모델은 세션에 기억)
+const GEMINI_IMAGE_MODELS = [
+  'gemini-2.5-flash-image-preview',
+  'gemini-2.5-flash-image',
+  'gemini-2.0-flash-exp-image-generation',
+  'gemini-2.0-flash-preview-image-generation',
+];
+let cachedGeminiImageModel = '';
+
+// Gemini API 직접 호출로 ARASAAC 픽토그램 화풍 그림 생성 → 280px WebP/JPEG 압축
 async function generateAiWordImage(promptText) {
   const q = (promptText || '').trim();
   if (!q) throw new Error('설명을 입력해 주세요.');
-  const style = 'simple 2D educational AAC pictogram icon, thick uniform black outlines, flat solid colors, no shading, no gradients, minimal cartoon clipart style, centered on pure white background, no text, no letters, no watermark';
-  const seed = Math.floor(Math.random() * 1000000);
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?model=flux&width=512&height=512&nologo=true&seed=${seed}`;
+  if (!geminiKey) throw new Error('Gemini API 키가 설정되지 않았어요.');
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 35000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('이미지 생성 서버 응답 오류');
-    const blob = await res.blob();
-    if (!blob || !blob.size) throw new Error('빈 이미지 응답');
-    return await fileToThumbDataUrl(blob, 280, 0.8);
-  } catch (err) {
-    clearTimeout(timer);
-    throw err;
+  const fullPrompt = `Draw a single simple 2D educational AAC pictogram icon of: ${q}.
+Style: thick uniform black outlines, flat solid colors, no shading, no gradients, minimal cartoon clipart style, centered on a pure white background.
+Strict rules: NO text, NO letters, NO numbers, NO watermarks, NO borders.`;
+
+  const models = cachedGeminiImageModel
+    ? [cachedGeminiImageModel, ...GEMINI_IMAGE_MODELS.filter(m => m !== cachedGeminiImageModel)]
+    : GEMINI_IMAGE_MODELS;
+
+  let lastErr = '';
+  for (const model of models) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 35000);
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: fullPrompt }] }],
+          generationConfig: { responseModalities: ['IMAGE', 'TEXT'] },
+        }),
+      });
+      clearTimeout(timer);
+
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        lastErr = `HTTP ${res.status}${errBody ? ': ' + errBody.slice(0, 120) : ''}`;
+        if (res.status === 429) {
+          throw new Error('Gemini 이미지 생성 일일/분당 한도를 초과했어요. 잠시 후 다시 시도해 주세요.');
+        }
+        continue;
+      }
+
+      const json = await res.json();
+      const parts = json?.candidates?.[0]?.content?.parts || [];
+      const imgPart = parts.find(p => p.inlineData && p.inlineData.data);
+      if (!imgPart) {
+        lastErr = '이미지가 포함되지 않은 응답';
+        continue;
+      }
+
+      cachedGeminiImageModel = model;
+      const mime = imgPart.inlineData.mimeType || 'image/png';
+      const dataUrl = `data:${mime};base64,${imgPart.inlineData.data}`;
+      const blob = await (await fetch(dataUrl)).blob();
+      return await fileToThumbDataUrl(blob, 280, 0.8);
+    } catch (err) {
+      clearTimeout(timer);
+      if (err && /한도를 초과/.test(err.message || '')) throw err;
+      lastErr = err?.message || String(err);
+    }
   }
+  throw new Error(`Gemini 이미지 생성 실패 (${lastErr || '알 수 없는 오류'})`);
 }
 
 // Gemini 응답 JSON 문자열 내 이스케이프되지 않은 제어문자 정제
@@ -4383,7 +4431,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       setImgPicker(p => (p && p.word === targetWord ? {
         ...p,
         aiLoading: false,
-        aiError: 'AI 그림 생성에 실패했어요. 잠시 후 다시 눌러보거나 다른 표현으로 시도해 주세요.'
+        aiError: (e && e.message) ? e.message : 'AI 그림 생성에 실패했어요. 잠시 후 다시 시도해 주세요.'
       } : p));
     }
   };
