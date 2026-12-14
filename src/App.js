@@ -829,16 +829,40 @@ function fileToThumbDataUrl(file, maxDim = 280, quality = 0.8) {
   });
 }
 
-// 무료 AI 그림 생성 (Pollinations AI → 280px WebP/JPEG 압축, 키·토큰 불필요)
+// Gemini로 추상 단어 → 초등 그림카드용 구체적 영문 장면 묘사 변환
+async function geminiExpandImagePrompt(wordOrPrompt, koMeaning = '') {
+  const raw = (wordOrPrompt || '').trim();
+  if (!raw || !geminiKey) return raw;
+  const meaningHint = koMeaning ? ` (Korean meaning: ${koMeaning})` : '';
+  const prompt = `Convert the English vocabulary word "${raw}"${meaningHint} into ONE concrete, simple, cheerful visual scene in English for a 1st-grade flashcard illustration.
+Rules:
+- Describe visible objects, characters, or actions clearly (especially for abstract words like "everything", "both", "like", "have").
+- Keep it to 8~18 English words.
+- Never include any text, letters, or speech bubbles in the scene.
+- Return ONLY the plain English scene description (no quotes, no markdown, no explanation).`;
+  try {
+    const out = await geminiCall(prompt, 128, false);
+    const cleaned = String(out || '')
+      .replace(/^["'`\s]+|["'`\s]+$/g, '')
+      .replace(/[\r\n]+/g, ' ')
+      .trim();
+    if (cleaned && cleaned.length >= 4 && cleaned.length <= 220) {
+      return cleaned;
+    }
+  } catch (e) { /* 폴백 */ }
+  return raw;
+}
+
+// 무료 AI 그림 생성 (Pollinations AI flux 모델 → 280px WebP/JPEG 압축)
 async function generateAiWordImage(promptText) {
   const q = (promptText || '').trim();
   if (!q) throw new Error('설명을 입력해 주세요.');
-  const style = 'cute children educational cartoon clipart, colorful flat vector illustration, clean white background, simple, playful, kid-friendly, no text, no letters, no watermark';
+  const style = 'cute children storybook clipart illustration, colorful clean flat vector style, isolated on pure white background, simple shapes, kid-friendly, no text, no letters, no watermark';
   const seed = Math.floor(Math.random() * 1000000);
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?width=512&height=512&nologo=true&seed=${seed}`;
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?model=flux&width=512&height=512&nologo=true&seed=${seed}`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 30000);
+  const timer = setTimeout(() => controller.abort(), 35000);
   try {
     const res = await fetch(url, { signal: controller.signal });
     clearTimeout(timer);
@@ -4336,7 +4360,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       .catch(() => setImgPicker(p => (p && p.word === word ? { ...p, loading: false } : p)));
   };
 
-  // 무료 AI 그림 생성 실행
+  // 무료 AI 그림 생성 실행 (짧은 단어면 Gemini로 구체적 장면 자동 변환 후 flux 모델 생성)
   const handleGenerateAiImage = async () => {
     if (!imgPicker || imgPicker.aiLoading) return;
     const promptVal = (imgPicker.aiPrompt || imgPicker.word || '').trim();
@@ -4344,7 +4368,14 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
     const targetWord = imgPicker.word;
     setImgPicker(p => (p && p.word === targetWord ? { ...p, aiLoading: true, aiError: '' } : p));
     try {
-      const dataUrl = await generateAiWordImage(promptVal);
+      let scenePrompt = promptVal;
+      const wordCount = promptVal.split(/\s+/).filter(Boolean).length;
+      if (wordCount <= 3 && geminiKey) {
+        const ko = (day.meanings || {})[targetWord.toLowerCase().trim()] || '';
+        scenePrompt = await geminiExpandImagePrompt(promptVal, ko);
+        setImgPicker(p => (p && p.word === targetWord ? { ...p, aiPrompt: scenePrompt } : p));
+      }
+      const dataUrl = await generateAiWordImage(scenePrompt);
       setImgPicker(p => (p && p.word === targetWord ? { ...p, sel: dataUrl, aiLoading: false, aiError: '' } : p));
     } catch (e) {
       setImgPicker(p => (p && p.word === targetWord ? {
