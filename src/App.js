@@ -829,17 +829,19 @@ function fileToThumbDataUrl(file, maxDim = 280, quality = 0.8) {
   });
 }
 
-// Gemini로 추상 단어 → 초등 그림카드용 구체적 영문 장면 묘사 변환
+// Gemini로 단어 → AAC 픽토그램 스타일의 직관적인 영문 장면/아이콘 묘사 변환
 async function geminiExpandImagePrompt(wordOrPrompt, koMeaning = '') {
   const raw = (wordOrPrompt || '').trim();
   if (!raw || !geminiKey) return raw;
   const meaningHint = koMeaning ? ` (Korean meaning: ${koMeaning})` : '';
-  const prompt = `Convert the English vocabulary word "${raw}"${meaningHint} into ONE concrete, simple, cheerful visual scene in English for a 1st-grade flashcard illustration.
+  const prompt = `Convert the English vocabulary word "${raw}"${meaningHint} into ONE simple, direct, unmistakable visual icon or scene in English for an educational AAC pictogram flashcard.
 Rules:
-- Describe visible objects, characters, or actions clearly (especially for abstract words like "everything", "both", "like", "have").
-- Keep it to 8~18 English words.
-- Never include any text, letters, or speech bubbles in the scene.
-- Return ONLY the plain English scene description (no quotes, no markdown, no explanation).`;
+- Match the true meaning and emotion of the word directly (e.g. for negative words like "awful", "bad", "angry", "sick", show a clear negative gesture/expression like a thumbs down or disgusted face; NEVER force negative words to look cheerful or cute).
+- Only avoid graphic gore or violence.
+- Keep the subject minimal (1 main object, gesture, or simple character) so it reads instantly as a pictogram.
+- Keep it to 6~15 English words.
+- Never include any text, letters, or numbers.
+- Return ONLY the plain English description (no quotes, no markdown, no explanation).`;
   try {
     const out = await geminiCall(prompt, 128, false);
     const cleaned = String(out || '')
@@ -853,11 +855,11 @@ Rules:
   return raw;
 }
 
-// 무료 AI 그림 생성 (Pollinations AI flux 모델 → 280px WebP/JPEG 압축)
+// 무료 AI 그림 생성 (Pollinations AI flux 모델, ARASAAC 픽토그램 화풍 → 280px WebP/JPEG 압축)
 async function generateAiWordImage(promptText) {
   const q = (promptText || '').trim();
   if (!q) throw new Error('설명을 입력해 주세요.');
-  const style = 'cute children storybook clipart illustration, colorful clean flat vector style, isolated on pure white background, simple shapes, kid-friendly, no text, no letters, no watermark';
+  const style = 'simple 2D educational AAC pictogram icon, thick uniform black outlines, flat solid colors, no shading, no gradients, minimal cartoon clipart style, centered on pure white background, no text, no letters, no watermark';
   const seed = Math.floor(Math.random() * 1000000);
   const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?model=flux&width=512&height=512&nologo=true&seed=${seed}`;
 
