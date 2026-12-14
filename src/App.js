@@ -829,6 +829,29 @@ function fileToThumbDataUrl(file, maxDim = 280, quality = 0.8) {
   });
 }
 
+// 무료 AI 그림 생성 (Pollinations AI → 280px WebP/JPEG 압축, 키·토큰 불필요)
+async function generateAiWordImage(promptText) {
+  const q = (promptText || '').trim();
+  if (!q) throw new Error('설명을 입력해 주세요.');
+  const style = 'cute children educational cartoon clipart, colorful flat vector illustration, clean white background, simple, playful, kid-friendly, no text, no letters, no watermark';
+  const seed = Math.floor(Math.random() * 1000000);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?width=512&height=512&nologo=true&seed=${seed}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 30000);
+  try {
+    const res = await fetch(url, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!res.ok) throw new Error('이미지 생성 서버 응답 오류');
+    const blob = await res.blob();
+    if (!blob || !blob.size) throw new Error('빈 이미지 응답');
+    return await fileToThumbDataUrl(blob, 280, 0.8);
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
+}
+
 // Gemini 응답 JSON 문자열 내 이스케이프되지 않은 제어문자 정제
 function sanitizeJsonSlice(slice) {
   let sanitized = '';
@@ -1537,12 +1560,22 @@ function App() {
     });
   }, []);
 
-  // ─── 이미지 검색 (Pixabay) ───
+  // ─── 이미지 검색 (직접 지정/지정 해제 최우선, 미지정 시 ARASAAC) ───
   const fetchImage = useCallback(async (word) => {
     const query = (word || '').toLowerCase().trim();
     setImageLoading(true);
     setImageUrl('');
     try {
+      const dayImgs = days[selectedDayIndex]?.images || {};
+      if (Object.prototype.hasOwnProperty.call(dayImgs, query)) {
+        const ov = dayImgs[query] || '';
+        if (ov) {
+          await preloadImage(ov);
+          setImageUrl(ov);
+        }
+        setImageLoading(false);
+        return;
+      }
       let imgUrl = imageUrlCache.has(query) ? imageUrlCache.get(query) : await arasaacSearch(query);
       if (imgUrl) {
         imageUrlCache.set(query, imgUrl);
@@ -1554,15 +1587,17 @@ function App() {
     } catch { /* 실패 */ }
     setImageUrl('');
     setImageLoading(false);
-  }, [preloadImage]);
+  }, [days, selectedDayIndex, preloadImage]);
 
   // ─── 이미지 URL만 반환 (세트 코스/개별 도구용, 상태 변경 없음) ───
   const getImageUrl = useCallback(async (word) => {
     const query = (word || '').toLowerCase().trim();
     if (!query) return '';
-    // 직접 지정한 그림이 있으면 최우선
-    const ov = (days[selectedDayIndex]?.images || {})[query];
-    if (ov) return ov;
+    // 직접 지정한 그림이 있거나 '지정 해제(그림 없음)'로 ''가 저장된 경우 최우선 적용
+    const dayImgs = days[selectedDayIndex]?.images || {};
+    if (Object.prototype.hasOwnProperty.call(dayImgs, query)) {
+      return dayImgs[query] || '';
+    }
     if (imageUrlCache.has(query)) return imageUrlCache.get(query); // 세션 캐시 → 즉시 (없음도 캐시)
     try {
       const url = await arasaacSearch(query);
@@ -1733,9 +1768,23 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [azureVoice, speakWord]);
 
+  const playSeqIdRef = useRef(0);
+  const playSeqTimerRef = useRef(null);
+  const playSeqResolveRef = useRef(null);
+
   // ─── 단어 학습 재생 정지 ───
   const stopWordPlay = useCallback(() => {
+    playSeqIdRef.current += 1;
     abortRef.current = true;
+    if (playSeqTimerRef.current) {
+      clearTimeout(playSeqTimerRef.current);
+      playSeqTimerRef.current = null;
+    }
+    if (playSeqResolveRef.current) {
+      const fn = playSeqResolveRef.current;
+      playSeqResolveRef.current = null;
+      fn();
+    }
     try { window.speechSynthesis.cancel(); } catch (e) { /* */ }
     try { stopCachedAudio(); } catch (e) { /* */ }
     try { audioRef.current.pause(); } catch (e) { /* */ }
@@ -1743,29 +1792,53 @@ function App() {
 
   // ─── 단어 재생 (그냥 듣기 / 파닉스) — 반복·간격 지정 가능 ───
   const playWordSequence = useCallback(async (word, mode, repeat = 3, gapMs = 700, rate = 0.7) => {
+    // 이전 재생이 남아 있으면 완전히 끊고 새 토큰 발급 (단어 겹침 방지)
+    stopWordPlay();
+    const myId = ++playSeqIdRef.current;
     abortRef.current = false;
     unlockAudio();      // 오디오 언락 (사용자 제스처 내에서 호출됨)
     wakeUpEngine();     // 브라우저 TTS + 오디오 엘리먼트 깨우기
     const w = (word || '').toLowerCase().trim();
     if (!w) return;
     const rep = Math.max(1, repeat || 1);
-    const delay = (ms) => new Promise(r => setTimeout(r, ms));
+    const isStale = () => abortRef.current || playSeqIdRef.current !== myId;
+    const delay = (ms) => new Promise(r => {
+      if (ms <= 0 || isStale()) { r(); return; }
+      playSeqResolveRef.current = r;
+      playSeqTimerRef.current = setTimeout(() => {
+        playSeqTimerRef.current = null;
+        playSeqResolveRef.current = null;
+        r();
+      }, ms);
+    });
     if (mode === 'phonics') {
       const letters = w.split('').filter(c => /[a-z]/.test(c)); // 글자별 파닉스 소리(mp3)
       if (letters.length) {
         for (let r = 0; r < rep; r++) {
-          for (const c of letters) { if (abortRef.current) return; await playAudio(c); await delay(Math.round(gapMs / 2)); } // 글자 소리 하나씩
-          if (abortRef.current) return;
+          for (const c of letters) {
+            if (isStale()) return;
+            await playAudio(c);
+            if (isStale()) return;
+            await delay(Math.round(gapMs / 2));
+          }
+          if (isStale()) return;
           await delay(gapMs);
+          if (isStale()) return;
           await speakWord(w, rate); // 합쳐서 단어
-          await delay(gapMs);
+          if (isStale()) return;
+          if (r < rep - 1) await delay(gapMs);
         }
         return;
       }
     }
-    for (let i = 0; i < rep; i++) { if (abortRef.current) return; await speakWord(w, rate); await delay(gapMs); } // 단어
+    for (let i = 0; i < rep; i++) {
+      if (isStale()) return;
+      await speakWord(w, rate);
+      if (isStale()) return;
+      if (i < rep - 1) await delay(gapMs);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [speakWord, playAudio]);
+  }, [speakWord, playAudio, stopWordPlay]);
 
   // ─── 일시정지 대기 헬퍼 ───
   const waitForResume = () => {
@@ -4257,10 +4330,29 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
 
   // 이미지 고르기 팝업 열기 (자동 선택이 틀렸을 때 직접 고름)
   const openImagePicker = (word, current) => {
-    setImgPicker({ word, query: word, sel: current || '', candidates: [], loading: true });
+    setImgPicker({ word, query: word, aiPrompt: word, aiLoading: false, aiError: '', sel: current || '', candidates: [], loading: true });
     arasaacCandidates(word)
       .then(list => setImgPicker(p => (p && p.word === word ? { ...p, candidates: list, loading: false } : p)))
       .catch(() => setImgPicker(p => (p && p.word === word ? { ...p, loading: false } : p)));
+  };
+
+  // 무료 AI 그림 생성 실행
+  const handleGenerateAiImage = async () => {
+    if (!imgPicker || imgPicker.aiLoading) return;
+    const promptVal = (imgPicker.aiPrompt || imgPicker.word || '').trim();
+    if (!promptVal) return;
+    const targetWord = imgPicker.word;
+    setImgPicker(p => (p && p.word === targetWord ? { ...p, aiLoading: true, aiError: '' } : p));
+    try {
+      const dataUrl = await generateAiWordImage(promptVal);
+      setImgPicker(p => (p && p.word === targetWord ? { ...p, sel: dataUrl, aiLoading: false, aiError: '' } : p));
+    } catch (e) {
+      setImgPicker(p => (p && p.word === targetWord ? {
+        ...p,
+        aiLoading: false,
+        aiError: 'AI 그림 생성에 실패했어요. 잠시 후 다시 눌러보거나 다른 표현으로 시도해 주세요.'
+      } : p));
+    }
   };
 
   // 직접 업로드 / 클립보드 붙여넣기 이미지 처리
@@ -4919,7 +5011,29 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               />
             </div>
 
-            {/* 직접 넣은 이미지(붙여넣기/파일) 미리보기 */}
+            {/* 무료 AI 그림 생성 (Pollinations AI) */}
+            <div className="img-picker-ai-box">
+              <div className="img-picker-ai-row">
+                <input
+                  className="ko-picker-input img-picker-search-input"
+                  value={imgPicker.aiPrompt || ''}
+                  onChange={(e) => setImgPicker(p => ({ ...p, aiPrompt: e.target.value }))}
+                  onKeyDown={(e) => { if (e.key === 'Enter') handleGenerateAiImage(); }}
+                  placeholder="AI 그림 설명 (예: happy kid with heart)"
+                  disabled={imgPicker.aiLoading}
+                />
+                <button
+                  className="img-picker-ai-btn"
+                  onClick={handleGenerateAiImage}
+                  disabled={imgPicker.aiLoading || !(imgPicker.aiPrompt || '').trim()}
+                >
+                  {imgPicker.aiLoading ? '⏳ 생성 중...' : '🎨 AI 생성'}
+                </button>
+              </div>
+              {imgPicker.aiError && <div className="img-picker-ai-err">{imgPicker.aiError}</div>}
+            </div>
+
+            {/* 직접 넣은 이미지(붙여넣기/파일/AI생성) 미리보기 */}
             {imgPicker.sel && !imgPicker.candidates.includes(imgPicker.sel) && (
               <div className="img-picker-custom-preview">
                 <img src={imgPicker.sel} alt="선택한 그림" />

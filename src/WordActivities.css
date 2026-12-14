@@ -1136,3 +1136,38 @@
 .wlist-switch-msg b {
   color: #1c55a8;
 }
+
+
+/* ===== 그림 고르기 팝업: 무료 AI 그림 생성 ===== */
+.img-picker-ai-box {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  background: #f5f0ff;
+  border: 1.5px solid #d8c7ff;
+  border-radius: 10px;
+}
+.img-picker-ai-row {
+  display: flex;
+  gap: 6px;
+}
+.img-picker-ai-btn {
+  border: none;
+  background: #7c3aed;
+  color: #fff;
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.86rem;
+  font-weight: 800;
+  padding: 0 12px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.img-picker-ai-btn:hover:not(:disabled) { background: #6d28d9; }
+.img-picker-ai-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.img-picker-ai-err {
+  margin-top: 6px;
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.8rem;
+  color: #c53030;
+  word-break: keep-all;
+}

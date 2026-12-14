@@ -116,15 +116,21 @@ export default function WordList({ lessonKey = '', words = [], meanings = {}, ch
   const play = async (w, i, mode) => {
     if (playing) return;
     setOpenIdx(prev => (prev === i ? prev : -1)); // 다른 단어의 뜻·그림은 닫음
-    setPlaying(i + '-' + mode);
+    const token = beginRun(i + '-' + mode);
     try {
       if (playListen) await playListen(w, mode, repeatCount, gap * 1000, speedRate);
       else if (speak) await speak(w);
     } catch (e) { /* ignore */ }
-    setPlaying(null);
+    endRun(token);
   };
 
-  const stopPlay = () => { if (stop) stop(); setPlaying(null); };
+  const stopPlay = () => {
+    phRunRef.current++;
+    phAbortRef.current = true;
+    phBusyRef.current = false;
+    if (stop) stop();
+    setPlaying(null);
+  };
 
   // 한국어 TTS (Azure ko-KR-SunHiNeural 우선, 미전달 시 브라우저 ko-KR 폴백)
   const speakKorean = (text) => {
