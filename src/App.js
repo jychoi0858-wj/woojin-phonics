@@ -954,13 +954,14 @@ Return ONLY a valid JSON array (no markdown fences, no commentary). Each object 
 
 STRICT RULES:
 1. Ignore column headers ("Check", "Word", "Meaning", "Use in Passage", "Write the word twice", etc.), checkmarks, unit/lesson titles, page numbers, red grading marks, student handwriting, and faint bleed-through text from the back page.
-2. When multiple photos contain both a vocabulary list and a "Use in Passage" page, MERGE identical words into a single object: keep the Korean meaning from the vocabulary list and attach "chunkEn" and "chunkKo" from the "Use in Passage" page.
-3. Preserve the top-to-bottom order from the image(s). If a word does not have a "Use in Passage" phrase on any page, set "chunkEn": "" and "chunkKo": "".
+2. NEVER create a separate "word" entry for a "Use in Passage" phrase or sentence. When photos contain both a vocabulary list and "Use in Passage" page(s), extract "word" ONLY from the vocabulary list, and attach each "Use in Passage" phrase to its matching vocabulary word's "chunkEn" and "chunkKo" (match base and inflected forms such as have/has, plurals -s/-es, past tense -ed, -ing).
+3. If the photo(s) contain ONLY "Use in Passage" page(s) without a separate vocabulary list, identify the target vocabulary word for each phrase as "word" and put the full phrase in "chunkEn" and its Korean translation in "chunkKo".
+4. Preserve the top-to-bottom order from the image(s). If a word does not have a "Use in Passage" phrase on any page, set "chunkEn": "" and "chunkKo": "".
 
 Example:
 [{"word":"have","meaning":"가지고 있다","chunkEn":"have grapes","chunkKo":"포도를 가지고 있다"}]`;
 
-  const out = await geminiCall([{ text: prompt }, ...imgParts], 4096, true);
+  const out = await geminiCall([{ text: prompt }, ...imgParts], 8192, true);
   if (!out) {
     addTranslateLog({ kind: '사진OCR', count: files.length, ok: 0, model: geminiModel || GEMINI_MODELS[0], error: lastGeminiError });
     return null;
@@ -4627,6 +4628,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
 
     // 1순위: Gemini 멀티모달 OCR (1~5장 1회 호출로 단어 + 뜻 + Use in Passage 일괄 추출)
     // 하루 한도 초과 시 자동으로 기존 Azure Vision → Tesseract OCR 폴백
+    let fallbackNotice = '';
     if (geminiKey && !aiLimitReached) {
       try {
         const gItems = await geminiOcrWordsWithChunks(files);
@@ -4642,13 +4644,18 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
             })),
             previewUrls,
             engine: 'gemini',
+            fallbackNotice: '',
             multiProgress: files.length > 1 ? { current: files.length, total: files.length } : null,
           });
           return;
         }
+        fallbackNotice = 'Gemini AI 인식이 실패해 일반 OCR로 전환됐어요. Use in Passage가 섞여 있으면 2장씩 나눠 올려 보세요.';
       } catch (gErr) {
         console.warn('Gemini OCR 폴백:', gErr);
+        fallbackNotice = 'Gemini AI 인식이 실패해 일반 OCR로 전환됐어요. Use in Passage가 섞여 있으면 2장씩 나눠 올려 보세요.';
       }
+    } else if (aiLimitReached) {
+      fallbackNotice = '오늘 AI 한도를 모두 사용해 일반 OCR로 인식했어요.';
     }
 
     // 2순위 폴백: 기존 Azure Vision → Tesseract OCR
@@ -4667,6 +4674,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       results: allWords.map(text => ({ text, meaning: '', chunkEn: '', chunkKo: '', checked: true })),
       previewUrls,
       engine: lastEngine,
+      fallbackNotice,
       multiProgress: files.length > 1 ? { current: files.length, total: files.length } : null,
     });
   };
@@ -4887,6 +4895,11 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               <button className="ocr-cancel-btn" onClick={handleOcrCancel}>취소</button>
             </div>
           </div>
+          {ocr.fallbackNotice && (
+            <div style={{ margin: '8px 0', padding: '8px 10px', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: 8, color: '#92400e', fontSize: '0.82rem', fontFamily: 'var(--font-kr, sans-serif)', wordBreak: 'keep-all' }}>
+              ⚠️ {ocr.fallbackNotice}
+            </div>
+          )}
           {ocr.previewUrls && ocr.previewUrls.length > 0 && (
             <div className="ocr-preview-images">
               {ocr.previewUrls.map((u, i) => (
