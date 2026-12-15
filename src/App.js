@@ -4749,8 +4749,12 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
         )}
         {day.words.map((word, wordIdx) => {
           const isLearned = (day.learnedWords || []).includes(wordIdx);
-          const ko = (day.meanings || {})[word] || '';
-          const ch = (day.chunks || {})[word] || null;
+          const wKey = (word || '').trim().toLowerCase();
+          const ko = (day.meanings || {})[word] || (day.meanings || {})[wKey] || '';
+          const ch = (day.chunks || {})[word] || (day.chunks || {})[wKey] || null;
+          const dayImgs = day.images || {};
+          const hasCustomKey = Object.prototype.hasOwnProperty.call(dayImgs, wKey) || Object.prototype.hasOwnProperty.call(dayImgs, word);
+          const customImg = dayImgs[wKey] || dayImgs[word] || '';
           return (
             <div className={`word-tag ${isLearned ? 'learned' : ''}`} key={wordIdx}>
               {isLearned && '✅ '}{word}
@@ -4770,13 +4774,17 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               >
                 {ch && ch.en ? `💬 ${ch.en}` : '💬'}
               </button>
-              {/* 그림 고르기 (자동 선택이 틀렸을 때) */}
+              {/* 그림 고르기 (선택된 그림이 있으면 썸네일로 표시) */}
               <button
-                className="word-image-btn"
-                title="그림 고르기"
-                onClick={() => openImagePicker(word, (day.images || {})[word] || '')}
+                className={`word-image-btn ${customImg ? 'has-thumb' : (hasCustomKey ? 'has-none' : '')}`}
+                title={customImg ? '선택된 그림 (클릭하여 변경)' : (hasCustomKey ? '그림 없음으로 지정됨 (클릭하여 선택)' : '그림 고르기')}
+                onClick={() => openImagePicker(word, customImg)}
               >
-                🖼️
+                {customImg ? (
+                  <img src={customImg} alt={word} className="word-image-thumb" loading="lazy" />
+                ) : (
+                  '🖼️'
+                )}
               </button>
               <button
                 className="remove-word"
