@@ -1205,3 +1205,47 @@
   color: #fff;
   box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
 }
+
+
+/* ===== 그림 고르기 팝업: 추천 검색어 칩 ===== */
+.img-picker-suggest-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: -4px 0 10px;
+}
+.img-picker-suggest-label {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.76rem;
+  font-weight: 800;
+  color: #6b7280;
+  margin-right: 2px;
+}
+.img-picker-suggest-loading {
+  font-family: var(--font-kr, sans-serif);
+  font-size: 0.76rem;
+  color: #9ca3af;
+}
+.img-picker-chip {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-family: var(--font-en, sans-serif);
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.img-picker-chip:hover {
+  background: #eff6ff;
+  border-color: #60a5fa;
+  color: #1d4ed8;
+}
+.img-picker-chip.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+}

@@ -870,9 +870,41 @@ async function searchOpenMojiIcons(query) {
     if (!res.ok) return [];
     const json = await res.json();
     const icons = Array.isArray(json.icons) ? json.icons : [];
-    return icons.map(icon => `https://api.iconify.design/${icon}.svg`);
+    // Iconify는 'openmoji:face-vomiting' 형식으로 반환하므로 ':'를 '/'로 변환해야 SVG가 정상 로드됨
+    return icons.map(icon => `https://api.iconify.design/${String(icon).replace(':', '/')}.svg`);
   } catch (e) {
     clearTimeout(timer);
+    return [];
+  }
+}
+
+// 단어별 이미지 검색 추천 키워드 세션 캐시
+const imageSuggestCache = new Map();
+
+// Gemini로 추상 단어 → 픽토그램/이모지/일러스트 검색용 구체적 영어 키워드 5~6개 추천
+async function geminiSuggestImageKeywords(word, koMeaning = '') {
+  const w = (word || '').trim().toLowerCase();
+  if (!w) return [];
+  const cacheKey = `${w}|${(koMeaning || '').trim()}`;
+  if (imageSuggestCache.has(cacheKey)) return imageSuggestCache.get(cacheKey);
+  if (!geminiKey) return [];
+  const meaningHint = koMeaning ? ` (Korean meaning: ${koMeaning})` : '';
+  const prompt = `Suggest 6 short, concrete English search keywords (1-2 words each) to find a pictogram, emoji, or clipart icon for the vocabulary word "${w}"${meaningHint}.
+Rules:
+- Focus on visible objects, facial expressions, hand gestures, or simple synonyms that exist in ARASAAC / OpenMoji / Pixabay (e.g. for "awful": thumbs down, disgust, scream, bad, sick, trash).
+- Do NOT repeat the exact word "${w}".
+- Return ONLY a comma-separated list of 6 lowercase English keywords (no numbering, no explanation).`;
+  try {
+    const out = await geminiCall(prompt, 96, false);
+    const list = String(out || '')
+      .replace(/[\r\n]+/g, ',')
+      .split(',')
+      .map(s => s.replace(/^["'`\s\d.\-•]+|["'`\s]+$/g, '').toLowerCase())
+      .filter(s => s && s.length <= 24 && s !== w && /^[a-z\s-]+$/.test(s));
+    const unique = [...new Set(list)].slice(0, 6);
+    imageSuggestCache.set(cacheKey, unique);
+    return unique;
+  } catch (e) {
     return [];
   }
 }
@@ -4410,10 +4442,28 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
 
   // 이미지 고르기 팝업 열기 (자동 선택이 틀렸을 때 직접 고름)
   const openImagePicker = (word, current) => {
-    setImgPicker({ word, query: word, tab: 'arasaac', aiPrompt: word, aiLoading: false, aiError: '', sel: current || '', candidates: [], loading: true });
+    const ko = (day.meanings || {})[(word || '').toLowerCase().trim()] || '';
+    setImgPicker({
+      word,
+      query: word,
+      tab: 'arasaac',
+      suggestions: [],
+      suggestLoading: !!geminiKey,
+      aiPrompt: word,
+      aiLoading: false,
+      aiError: '',
+      sel: current || '',
+      candidates: [],
+      loading: true
+    });
     arasaacCandidates(word)
       .then(list => setImgPicker(p => (p && p.word === word && p.tab === 'arasaac' ? { ...p, candidates: list, loading: false } : p)))
       .catch(() => setImgPicker(p => (p && p.word === word && p.tab === 'arasaac' ? { ...p, loading: false } : p)));
+    if (geminiKey) {
+      geminiSuggestImageKeywords(word, ko)
+        .then(kws => setImgPicker(p => (p && p.word === word ? { ...p, suggestions: kws, suggestLoading: false } : p)))
+        .catch(() => setImgPicker(p => (p && p.word === word ? { ...p, suggestLoading: false } : p)));
+    }
   };
 
   // 무료 AI 그림 생성 실행 (짧은 단어면 Gemini로 구체적 장면 자동 변환 후 flux 모델 생성)
@@ -5086,24 +5136,48 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               </button>
             </div>
 
-            {/* 영어 검색어 변경 (검색 탭용) */}
+            {/* 영어 검색어 변경 + AI 추천 검색어 칩 (검색 탭용) */}
             {imgPicker.tab !== 'ai' && (
-              <div className="img-picker-search">
-                <input
-                  className="ko-picker-input img-picker-search-input"
-                  value={imgPicker.query}
-                  onChange={(e) => setImgPicker(p => ({ ...p, query: e.target.value }))}
-                  onKeyDown={(e) => { if (e.key === 'Enter') searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac'); }}
-                  placeholder="영어 검색어 변경 (예: thumbs down, cross, happy)"
-                />
-                <button
-                  className="img-picker-search-btn"
-                  onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac')}
-                  disabled={imgPicker.loading || !imgPicker.query.trim()}
-                >
-                  🔍 검색
-                </button>
-              </div>
+              <>
+                <div className="img-picker-search">
+                  <input
+                    className="ko-picker-input img-picker-search-input"
+                    value={imgPicker.query}
+                    onChange={(e) => setImgPicker(p => ({ ...p, query: e.target.value }))}
+                    onKeyDown={(e) => { if (e.key === 'Enter') searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac'); }}
+                    placeholder="영어 검색어 변경 (예: thumbs down, cross, happy)"
+                  />
+                  <button
+                    className="img-picker-search-btn"
+                    onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac')}
+                    disabled={imgPicker.loading || !imgPicker.query.trim()}
+                  >
+                    🔍 검색
+                  </button>
+                </div>
+                {(imgPicker.suggestLoading || (imgPicker.suggestions && imgPicker.suggestions.length > 0)) && (
+                  <div className="img-picker-suggest-row">
+                    <span className="img-picker-suggest-label">💡 추천</span>
+                    {imgPicker.suggestLoading ? (
+                      <span className="img-picker-suggest-loading">검색어 찾는 중...</span>
+                    ) : (
+                      imgPicker.suggestions.map((kw, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          className={`img-picker-chip ${imgPicker.query.trim().toLowerCase() === kw ? 'active' : ''}`}
+                          onClick={() => {
+                            setImgPicker(p => ({ ...p, query: kw }));
+                            searchImageCandidates(kw, imgPicker.word, imgPicker.tab || 'arasaac');
+                          }}
+                        >
+                          {kw}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                )}
+              </>
             )}
 
             {/* 보조 AI 그림 생성 (AI 탭 선택 시에만 표시) */}
