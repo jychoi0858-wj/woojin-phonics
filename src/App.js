@@ -829,32 +829,6 @@ function fileToThumbDataUrl(file, maxDim = 280, quality = 0.8) {
   });
 }
 
-// Gemini로 단어 → AAC 픽토그램 스타일의 직관적인 영문 장면/아이콘 묘사 변환
-async function geminiExpandImagePrompt(wordOrPrompt, koMeaning = '') {
-  const raw = (wordOrPrompt || '').trim();
-  if (!raw || !geminiKey) return raw;
-  const meaningHint = koMeaning ? ` (Korean meaning: ${koMeaning})` : '';
-  const prompt = `Convert the English vocabulary word "${raw}"${meaningHint} into ONE simple, direct, unmistakable visual icon or scene in English for an educational AAC pictogram flashcard.
-Rules:
-- Match the true meaning and emotion of the word directly (e.g. for negative words like "awful", "bad", "angry", "sick", show a clear negative gesture/expression like a thumbs down or disgusted face; NEVER force negative words to look cheerful or cute).
-- Only avoid graphic gore or violence.
-- Keep the subject minimal (1 main object, gesture, or simple character) so it reads instantly as a pictogram.
-- Keep it to 6~15 English words.
-- Never include any text, letters, or numbers.
-- Return ONLY the plain English description (no quotes, no markdown, no explanation).`;
-  try {
-    const out = await geminiCall(prompt, 128, false);
-    const cleaned = String(out || '')
-      .replace(/^["'`\s]+|["'`\s]+$/g, '')
-      .replace(/[\r\n]+/g, ' ')
-      .trim();
-    if (cleaned && cleaned.length >= 4 && cleaned.length <= 220) {
-      return cleaned;
-    }
-  } catch (e) { /* 폴백 */ }
-  return raw;
-}
-
 // OpenMoji (ARASAAC과 어울리는 굵은 검은 외곽선 교육용 픽토그램) 검색 — 완전 무료, 키 불필요
 async function searchOpenMojiIcons(query) {
   const q = (query || '').trim().toLowerCase();
@@ -927,29 +901,6 @@ async function searchPixabayIllustrations(query) {
   } catch (e) {
     clearTimeout(timer);
     return [];
-  }
-}
-
-// 무료 AI 그림 생성 (Pollinations AI flux-schnell 보조 탭 → 280px WebP/JPEG 압축)
-async function generateAiWordImage(promptText) {
-  const q = (promptText || '').trim();
-  if (!q) throw new Error('설명을 입력해 주세요.');
-  const style = 'simple 2D educational AAC pictogram icon, bold uniform black outlines, solid flat colors, no shading, no gradients, isolated on pure white background, minimal cartoon clipart style, centered, no text, no letters, no watermark';
-  const seed = Math.floor(Math.random() * 1000000);
-  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(`${q}, ${style}`)}?model=flux-schnell&width=512&height=512&nologo=true&seed=${seed}`;
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25000);
-  try {
-    const res = await fetch(url, { signal: controller.signal });
-    clearTimeout(timer);
-    if (!res.ok) throw new Error('이미지 생성 서버가 혼잡해요. 잠시 후 다시 시도하거나 OpenMoji·Pixabay 탭을 이용해 보세요.');
-    const blob = await res.blob();
-    if (!blob || !blob.size) throw new Error('빈 이미지 응답');
-    return await fileToThumbDataUrl(blob, 280, 0.8);
-  } catch (err) {
-    clearTimeout(timer);
-    throw new Error('AI 그림 생성에 실패했어요. 잠시 후 다시 시도하거나 OpenMoji·Pixabay 탭을 이용해 보세요.');
   }
 }
 
@@ -4422,10 +4373,6 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
   // 그림 후보 검색 (선택된 탭: arasaac | openmoji | pixabay)
   const searchImageCandidates = (queryText, targetWord, tabName = 'arasaac') => {
     const q = (queryText || '').trim();
-    if (tabName === 'ai') {
-      setImgPicker(p => (p && p.word === targetWord ? { ...p, tab: 'ai', loading: false } : p));
-      return;
-    }
     if (!q) {
       setImgPicker(p => (p && p.word === targetWord ? { ...p, tab: tabName, candidates: [], loading: false } : p));
       return;
@@ -4449,9 +4396,6 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       tab: 'arasaac',
       suggestions: [],
       suggestLoading: !!geminiKey,
-      aiPrompt: word,
-      aiLoading: false,
-      aiError: '',
       sel: current || '',
       candidates: [],
       loading: true
@@ -4463,32 +4407,6 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
       geminiSuggestImageKeywords(word, ko)
         .then(kws => setImgPicker(p => (p && p.word === word ? { ...p, suggestions: kws, suggestLoading: false } : p)))
         .catch(() => setImgPicker(p => (p && p.word === word ? { ...p, suggestLoading: false } : p)));
-    }
-  };
-
-  // 무료 AI 그림 생성 실행 (짧은 단어면 Gemini로 구체적 장면 자동 변환 후 flux 모델 생성)
-  const handleGenerateAiImage = async () => {
-    if (!imgPicker || imgPicker.aiLoading) return;
-    const promptVal = (imgPicker.aiPrompt || imgPicker.word || '').trim();
-    if (!promptVal) return;
-    const targetWord = imgPicker.word;
-    setImgPicker(p => (p && p.word === targetWord ? { ...p, aiLoading: true, aiError: '' } : p));
-    try {
-      let scenePrompt = promptVal;
-      const wordCount = promptVal.split(/\s+/).filter(Boolean).length;
-      if (wordCount <= 3 && geminiKey) {
-        const ko = (day.meanings || {})[targetWord.toLowerCase().trim()] || '';
-        scenePrompt = await geminiExpandImagePrompt(promptVal, ko);
-        setImgPicker(p => (p && p.word === targetWord ? { ...p, aiPrompt: scenePrompt } : p));
-      }
-      const dataUrl = await generateAiWordImage(scenePrompt);
-      setImgPicker(p => (p && p.word === targetWord ? { ...p, sel: dataUrl, aiLoading: false, aiError: '' } : p));
-    } catch (e) {
-      setImgPicker(p => (p && p.word === targetWord ? {
-        ...p,
-        aiLoading: false,
-        aiError: (e && e.message) ? e.message : 'AI 그림 생성에 실패했어요. 잠시 후 다시 시도해 주세요.'
-      } : p));
     }
   };
 
@@ -5108,7 +5026,7 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
           <div className="ko-picker" onClick={(e) => e.stopPropagation()}>
             <div className="ko-picker-title">🖼️ <b>{imgPicker.word}</b> 의 그림 고르기</div>
 
-            {/* 소스 탭 (ARASAAC / OpenMoji / Pixabay / AI 생성) */}
+            {/* 소스 탭 (ARASAAC / OpenMoji / Pixabay) */}
             <div className="img-picker-tabs">
               <button
                 className={`img-picker-tab ${(imgPicker.tab || 'arasaac') === 'arasaac' ? 'active' : ''}`}
@@ -5128,81 +5046,55 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               >
                 🖼️ Pixabay
               </button>
-              <button
-                className={`img-picker-tab ${imgPicker.tab === 'ai' ? 'active' : ''}`}
-                onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word, 'ai')}
-              >
-                🤖 AI 생성
-              </button>
             </div>
 
-            {/* 영어 검색어 변경 + AI 추천 검색어 칩 (검색 탭용) */}
-            {imgPicker.tab !== 'ai' && (
-              <>
-                <div className="img-picker-search">
-                  <input
-                    className="ko-picker-input img-picker-search-input"
-                    value={imgPicker.query}
-                    onChange={(e) => setImgPicker(p => ({ ...p, query: e.target.value }))}
-                    onKeyDown={(e) => { if (e.key === 'Enter') searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac'); }}
-                    placeholder="영어 검색어 변경 (예: thumbs down, cross, happy)"
-                  />
+            {/* 영어 검색어 변경 + 원본 단어 & AI 추천 검색어 칩 */}
+            <div className="img-picker-search">
+              <input
+                className="ko-picker-input img-picker-search-input"
+                value={imgPicker.query}
+                onChange={(e) => setImgPicker(p => ({ ...p, query: e.target.value }))}
+                onKeyDown={(e) => { if (e.key === 'Enter') searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac'); }}
+                placeholder="영어 검색어 변경 (예: thumbs down, cross, happy)"
+              />
+              <button
+                className="img-picker-search-btn"
+                onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac')}
+                disabled={imgPicker.loading || !imgPicker.query.trim()}
+              >
+                🔍 검색
+              </button>
+            </div>
+            <div className="img-picker-suggest-row">
+              <span className="img-picker-suggest-label">💡 추천</span>
+              <button
+                type="button"
+                className={`img-picker-chip img-picker-chip-orig ${imgPicker.query.trim().toLowerCase() === imgPicker.word.trim().toLowerCase() ? 'active' : ''}`}
+                onClick={() => {
+                  setImgPicker(p => ({ ...p, query: imgPicker.word }));
+                  searchImageCandidates(imgPicker.word, imgPicker.word, imgPicker.tab || 'arasaac');
+                }}
+              >
+                {imgPicker.word}
+              </button>
+              {imgPicker.suggestLoading ? (
+                <span className="img-picker-suggest-loading">검색어 찾는 중...</span>
+              ) : (
+                (imgPicker.suggestions || []).map((kw, idx) => (
                   <button
-                    className="img-picker-search-btn"
-                    onClick={() => searchImageCandidates(imgPicker.query, imgPicker.word, imgPicker.tab || 'arasaac')}
-                    disabled={imgPicker.loading || !imgPicker.query.trim()}
+                    key={idx}
+                    type="button"
+                    className={`img-picker-chip ${imgPicker.query.trim().toLowerCase() === kw ? 'active' : ''}`}
+                    onClick={() => {
+                      setImgPicker(p => ({ ...p, query: kw }));
+                      searchImageCandidates(kw, imgPicker.word, imgPicker.tab || 'arasaac');
+                    }}
                   >
-                    🔍 검색
+                    {kw}
                   </button>
-                </div>
-                {(imgPicker.suggestLoading || (imgPicker.suggestions && imgPicker.suggestions.length > 0)) && (
-                  <div className="img-picker-suggest-row">
-                    <span className="img-picker-suggest-label">💡 추천</span>
-                    {imgPicker.suggestLoading ? (
-                      <span className="img-picker-suggest-loading">검색어 찾는 중...</span>
-                    ) : (
-                      imgPicker.suggestions.map((kw, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={`img-picker-chip ${imgPicker.query.trim().toLowerCase() === kw ? 'active' : ''}`}
-                          onClick={() => {
-                            setImgPicker(p => ({ ...p, query: kw }));
-                            searchImageCandidates(kw, imgPicker.word, imgPicker.tab || 'arasaac');
-                          }}
-                        >
-                          {kw}
-                        </button>
-                      ))
-                    )}
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* 보조 AI 그림 생성 (AI 탭 선택 시에만 표시) */}
-            {imgPicker.tab === 'ai' && (
-              <div className="img-picker-ai-box">
-                <div className="img-picker-ai-row">
-                  <input
-                    className="ko-picker-input img-picker-search-input"
-                    value={imgPicker.aiPrompt || ''}
-                    onChange={(e) => setImgPicker(p => ({ ...p, aiPrompt: e.target.value }))}
-                    onKeyDown={(e) => { if (e.key === 'Enter') handleGenerateAiImage(); }}
-                    placeholder="AI 그림 설명 (예: thumbs down hand gesture)"
-                    disabled={imgPicker.aiLoading}
-                  />
-                  <button
-                    className="img-picker-ai-btn"
-                    onClick={handleGenerateAiImage}
-                    disabled={imgPicker.aiLoading || !(imgPicker.aiPrompt || '').trim()}
-                  >
-                    {imgPicker.aiLoading ? '⏳ 생성 중...' : '🎨 AI 생성'}
-                  </button>
-                </div>
-                {imgPicker.aiError && <div className="img-picker-ai-err">{imgPicker.aiError}</div>}
-              </div>
-            )}
+                ))
+              )}
+            </div>
 
             {/* 직접 파일 선택 또는 Ctrl+V 붙여넣기 */}
             <div className="img-picker-upload-row">
@@ -5234,24 +5126,22 @@ function DayCard({ day, dayIdx, removeDay, addWordToDay, addWordBatchToDay, remo
               </div>
             )}
 
-            {imgPicker.tab !== 'ai' && (
-              imgPicker.loading ? (
-                <div className="ko-picker-note">그림을 찾는 중...</div>
-              ) : imgPicker.tab === 'pixabay' && !pixabayApiKey ? (
-                <div className="ko-picker-note">Pixabay API 키가 설정되지 않았어요. OpenMoji나 ARASAAC 탭을 이용해 보세요.</div>
-              ) : imgPicker.candidates.length === 0 ? (
-                <div className="ko-picker-note">검색 결과가 없어요. 다른 탭을 눌러보거나 영어 검색어를 바꿔 보세요.</div>
-              ) : (
-                <div className="img-picker-grid">
-                  {imgPicker.candidates.map((url, i) => (
-                    <button key={i}
-                      className={`img-picker-item ${imgPicker.sel === url ? 'sel' : ''}`}
-                      onClick={() => setImgPicker(p => ({ ...p, sel: url }))}>
-                      <img src={url} alt={`${imgPicker.word} ${i + 1}`} loading="lazy" />
-                    </button>
-                  ))}
-                </div>
-              )
+            {imgPicker.loading ? (
+              <div className="ko-picker-note">그림을 찾는 중...</div>
+            ) : imgPicker.tab === 'pixabay' && !pixabayApiKey ? (
+              <div className="ko-picker-note">Pixabay API 키가 설정되지 않았어요. OpenMoji나 ARASAAC 탭을 이용해 보세요.</div>
+            ) : imgPicker.candidates.length === 0 ? (
+              <div className="ko-picker-note">검색 결과가 없어요. 다른 탭을 눌러보거나 영어 검색어를 바꿔 보세요.</div>
+            ) : (
+              <div className="img-picker-grid">
+                {imgPicker.candidates.map((url, i) => (
+                  <button key={i}
+                    className={`img-picker-item ${imgPicker.sel === url ? 'sel' : ''}`}
+                    onClick={() => setImgPicker(p => ({ ...p, sel: url }))}>
+                    <img src={url} alt={`${imgPicker.word} ${i + 1}`} loading="lazy" />
+                  </button>
+                ))}
+              </div>
             )}
 
             <div className="sentence-delete-btns">
